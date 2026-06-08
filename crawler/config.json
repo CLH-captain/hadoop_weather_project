@@ -1,0 +1,72 @@
+{
+  "spider_config": {
+    "base_url": "https://www.tianqihoubao.com/",
+    "weather_path": "lishi/",
+    "air_quality_path": "air/",
+    "timeout": 10,
+    "retry_times": 3,
+    "delay_min": 1,
+    "delay_max": 3
+  },
+  "cities": {
+    "beijing": "北京",
+    "shanghai": "上海",
+    "guangzhou": "广州",
+    "shenzhen": "深圳",
+    "chengdu": "成都",
+    "hangzhou": "杭州",
+    "wuhan": "武汉",
+    "xian": "西安",
+    "chongqing": "重庆",
+    "nanjing": "南京",
+    "suzhou": "苏州",
+    "tianjin": "天津",
+    "shenyang": "沈阳",
+    "jinan": "济南",
+    "qingdao": "青岛",
+    "zhengzhou": "郑州",
+    "changsha": "长沙",
+    "nanchang": "南昌",
+    "fuzhou": "福州",
+    "xiamen": "厦门",
+    "taiyuan": "太原",
+    "lanzhou": "兰州",
+    "yinchuan": "银川",
+    "xining": "西宁",
+    "lhasa": "拉萨",
+    "urumqi": "乌鲁木齐",
+    "harbin": "哈尔滨",
+    "changchun": "长春",
+    "hohhot": "呼和浩特",
+    "nanning": "南宁",
+    "kunming": "昆明",
+    "guiyang": "贵阳",
+    "hefei": "合肥",
+    "shijiazhuang": "石家庄"
+  },
+  "data_validation": {
+    "weather_required_columns": [
+      "city",
+      "date",
+      "day_weather",
+      "night_weather",
+      "max_temp",
+      "min_temp"
+    ],
+    "air_quality_required_columns": [
+      "city",
+      "date",
+      "aqi",
+      "pm25",
+      "pm10"
+    ],
+    "temp_range": [-50, 60],
+    "aqi_range": [0, 500]
+  },
+  "output": {
+    "data_dir": "data_output",
+    "weather_merged_file": "merged_weather_data.csv",
+    "air_quality_merged_file": "merged_air_quality_data.csv",
+    "encoding": "utf-8-sig"
+  }
+}

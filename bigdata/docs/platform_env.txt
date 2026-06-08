@@ -1,0 +1,28 @@
+# 普开平台环境记录（Step 0 填写）
+
+填写日期：
+学号/用户名：
+VM 主机名：
+
+## hdfs version
+
+
+## hive --version
+
+
+## spark-submit --version
+
+
+## jps 输出
+
+
+## hdfs dfs -ls / 输出
+
+
+## 个人 HDFS 目录（如 /user/xxx/weather）
+
+
+## hive -e "show databases;" 输出
+
+
+## 备注（内存、能否联网 wget、数据上传方式等）
