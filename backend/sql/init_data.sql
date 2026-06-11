@@ -1,5 +1,6 @@
 -- ============================================
--- ODS 层：业务原始数据表
+-- ODS 层：业务原始数据表（清洗结果 import_warehouse_daily.py 写入）
+-- 实时快照表 realtime_weather 由 backend/routes/realtime.py 首次启动时自动创建
 -- ============================================
 
 CREATE TABLE IF NOT EXISTS weather_data (
@@ -10,10 +11,16 @@ CREATE TABLE IF NOT EXISTS weather_data (
     night_weather VARCHAR(20),
     max_temp FLOAT,
     min_temp FLOAT,
+    avg_temp FLOAT,
     humidity FLOAT,
     precipitation FLOAT,
+    is_rainy TINYINT,
     wind_direction VARCHAR(20),
+    wind_speed_ms FLOAT,
     wind_level VARCHAR(10),
+    pressure_hpa FLOAT,
+    obs_hours INT,
+    station_count INT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY unique_city_date (city, date),
     INDEX idx_city (city),
@@ -32,6 +39,7 @@ CREATE TABLE IF NOT EXISTS air_quality_data (
     so2 FLOAT,
     co FLOAT,
     o3 FLOAT,
+    valid_hours INT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY unique_city_date (city, date),
     INDEX idx_city (city),
@@ -50,22 +58,3 @@ CREATE TABLE IF NOT EXISTS industry_index (
     INDEX idx_city (city),
     INDEX idx_date (date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE IF NOT EXISTS real_time_weather (
-    id INT PRIMARY KEY AUTO_INCREMENT,
-    city VARCHAR(50) NOT NULL,
-    temp FLOAT,
-    humidity FLOAT,
-    aqi INT,
-    weather VARCHAR(20),
-    wind_speed FLOAT,
-    update_time TIMESTAMP,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_city (city),
-    INDEX idx_update_time (update_time)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- 数据导入与衍生字段生成请使用 Python 脚本（在项目根目录 .venv 下执行）：
---   python backend/scripts/import_data.py
---   python backend/scripts/import_air_quality.py   # 可选，需先爬取空气质量数据
---   python backend/scripts/seed_derived_data.py

@@ -33,11 +33,29 @@
           <div v-for="(m,i) in messages" :key="i" class="msg-row" :class="m.role">
             <div class="msg-avatar">{{ m.role==='user'?'👤':'🤖' }}</div>
             <div class="msg-bubble">
+              <div v-if="m.thinking" class="thinking-block">
+                <div class="thinking-label">💭 思考过程</div>
+                <div class="thinking-text">{{ m.thinking }}</div>
+              </div>
               <div class="msg-text">{{ m.content }}</div>
               <div class="msg-time">{{ m.time }}</div>
             </div>
           </div>
-          <div v-if="loading" class="msg-row assistant">
+          <!-- 流式输出中：有内容才显示气泡，否则只显示思考动画 -->
+          <div v-if="streamMsg" ref="streamRowEl" class="msg-row assistant">
+            <div class="msg-avatar">🤖</div>
+            <div class="msg-bubble">
+              <div v-if="streamMsg.thinking" class="thinking-block streaming">
+                <div class="thinking-label">💭 思考中</div>
+                <div ref="streamThinkingEl" class="thinking-text">{{ streamMsg.thinking }}</div>
+              </div>
+              <div v-if="streamMsg.content" class="msg-text">
+                {{ streamMsg.content }}<span class="stream-cursor">▍</span>
+              </div>
+              <div class="msg-time">{{ streamMsg.time }}</div>
+            </div>
+          </div>
+          <div v-else-if="loading" class="msg-row assistant">
             <div class="msg-avatar">🤖</div>
             <div class="msg-bubble">
               <div class="typing"><span></span><span></span><span></span></div>
@@ -71,8 +89,11 @@ const messages = ref([
 ])
 const input = ref('')
 const loading = ref(false)
+const streamMsg = ref(null)
 const ollamaOk = ref(false)
 const msgBox = ref(null)
+const streamRowEl = ref(null)
+const streamThinkingEl = ref(null)
 
 const summary = ref([
   { icon:'🌡️', label:'覆盖城市', value:'加载中...' },
@@ -98,7 +119,61 @@ function now() {
 
 const scrollBottom = async () => {
   await nextTick()
-  if (msgBox.value) msgBox.value.scrollTop = msgBox.value.scrollHeight
+  if (streamThinkingEl.value) {
+    streamThinkingEl.value.scrollTop = streamThinkingEl.value.scrollHeight
+  }
+  if (msgBox.value) {
+    msgBox.value.scrollTop = msgBox.value.scrollHeight
+  }
+  if (streamRowEl.value) {
+    streamRowEl.value.scrollIntoView({ block: 'end', behavior: 'auto' })
+  }
+}
+
+const ensureStreamMsg = () => {
+  if (!streamMsg.value) {
+    streamMsg.value = { thinking: '', content: '', time: now() }
+  }
+}
+
+const consumeSseStream = async (response) => {
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let reply = ''
+  let thinking = ''
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const parts = buffer.split('\n\n')
+    buffer = parts.pop() || ''
+    for (const part of parts) {
+      const line = part.trim()
+      if (!line.startsWith('data:')) continue
+      try {
+        const data = JSON.parse(line.slice(5).trim())
+        if (data.thinking) {
+          thinking += data.thinking
+          ensureStreamMsg()
+          streamMsg.value.thinking = thinking
+          await scrollBottom()
+        }
+        if (data.text) {
+          reply += data.text
+          ensureStreamMsg()
+          streamMsg.value.content = reply
+          await scrollBottom()
+        }
+        if (data.error) {
+          reply = data.error
+          streamMsg.value = { thinking: '', content: reply, time: now() }
+        }
+      } catch (_) { /* ignore partial json */ }
+    }
+  }
+  return { content: reply, thinking }
 }
 
 const send = async () => {
@@ -107,18 +182,42 @@ const send = async () => {
   messages.value.push({ role:'user', content:text, time:now() })
   input.value = ''
   loading.value = true
+  streamMsg.value = null
   scrollBottom()
+
+  let finalContent = ''
+  let finalThinking = ''
+
   try {
-    const res = await axios.post('/api/ai/chat', { message: text })
-    messages.value.push({
-      role:'assistant',
-      content: res.data.status==='success' ? res.data.response : '抱歉，AI 服务暂时不可用，请确认 Ollama 已启动。',
-      time: now()
+    const response = await fetch('/api/ai/chat-stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text }),
     })
-  } catch(e) {
-    messages.value.push({ role:'assistant', content:'连接失败，请检查后端服务和 Ollama 是否正常运行。', time:now() })
+    if (!response.ok) {
+      let err = 'AI 服务请求失败'
+      try {
+        const j = await response.json()
+        err = j.message || err
+      } catch (_) {}
+      finalContent = err
+    } else {
+      const result = await consumeSseStream(response)
+      finalContent = result.content || '（未收到回复内容）'
+      finalThinking = result.thinking || ''
+    }
+  } catch (e) {
+    finalContent = '连接失败，请检查后端与 Ollama 是否正常运行。'
   }
+
   loading.value = false
+  streamMsg.value = null
+  messages.value.push({
+    role: 'assistant',
+    content: finalContent,
+    thinking: finalThinking,
+    time: now(),
+  })
   scrollBottom()
 }
 
@@ -133,7 +232,7 @@ onMounted(async () => {
       axios.get('/api/ai/status'),
       axios.get('/api/data/overview')
     ])
-    ollamaOk.value = statRes.data.ollama_running
+    ollamaOk.value = statRes.data.ollama_running && statRes.data.model_ready
     if (ovRes.data.status === 'success') {
       const d = ovRes.data.data
       summary.value[0].value = d.city_count + '个'
@@ -198,4 +297,13 @@ onMounted(async () => {
 .send-btn:disabled{opacity:.4;cursor:not-allowed}
 .clear-btn{padding:.6rem .9rem;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.25);border-radius:.5rem;color:#f87171;font-size:.85rem;cursor:pointer;transition:all .2s}
 .clear-btn:hover{background:rgba(239,68,68,0.2)}
+.stream-cursor{color:#06b6d4;animation:blink 1s step-end infinite}
+@keyframes blink{50%{opacity:0}}
+.thinking-block{margin-bottom:.5rem;padding:.5rem .65rem;border-radius:.5rem;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.25)}
+.thinking-block.streaming{border-color:rgba(139,92,246,0.4)}
+.thinking-label{font-size:.7rem;font-weight:700;color:#a78bfa;margin-bottom:.35rem}
+.thinking-text{font-size:.78rem;line-height:1.55;color:#94a3b8;white-space:pre-wrap;word-break:break-word;max-height:200px;overflow-y:auto}
+.thinking-block.streaming .thinking-text{max-height:min(42vh,360px)}
+.thinking-text::-webkit-scrollbar{width:3px}
+.thinking-text::-webkit-scrollbar-thumb{background:rgba(139,92,246,0.35);border-radius:2px}
 </style>

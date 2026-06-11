@@ -118,7 +118,9 @@
             <router-link to="/city-rank" class="rank-link">全页查看</router-link>
           </div>
           <div class="rank-toolbar">
-            <input v-model="rankMonth" @change="fetchCustomRank" type="month" class="rank-month">
+            <select v-model="rankMonth" @change="fetchCustomRank" class="rank-month">
+              <option v-for="m in availableMonths" :key="m" :value="m">{{ m }}</option>
+            </select>
             <select v-model="rankMetric" @change="fetchCustomRank" class="rank-metric">
               <option v-for="m in rankMetrics" :key="m.value" :value="m.value">{{ m.label }}</option>
             </select>
@@ -204,7 +206,7 @@
 
           <!-- 右侧功能按键 -->
           <div class="side-nav">
-            <router-link v-for="m in modules.slice(4,8)" :key="m.name" :to="m.path" class="side-card" :style="{'--cc':m.color}">
+            <router-link v-for="m in modules.slice(4,9)" :key="m.name" :to="m.path" class="side-card" :style="{'--cc':m.color}">
               <div class="sc-glow"></div>
               <div class="sc-icon">{{ m.icon }}</div>
               <div class="sc-name">{{ m.name }}</div>
@@ -227,9 +229,18 @@
             <button :class="{active:qhType==='air'}" @click="qhType='air'">💨 空气</button>
           </div>
           <div class="qh-date-row">
-            <input type="date" v-model="qhStart" class="qh-inp">
+            <select v-model="qhStartMonth" @change="syncQhDates" class="qh-sel-month">
+              <option v-for="m in availableMonths" :key="'s'+m" :value="m">起 {{ m }}</option>
+            </select>
             <span class="qh-to">至</span>
-            <input type="date" v-model="qhEnd" class="qh-inp">
+            <select v-model="qhEndMonth" @change="syncQhDates" class="qh-sel-month">
+              <option v-for="m in availableMonths" :key="'e'+m" :value="m">止 {{ m }}</option>
+            </select>
+          </div>
+          <div class="qh-date-row qh-date-fine">
+            <input type="date" v-model="qhStart" class="qh-inp" :min="dateBounds.min" :max="dateBounds.max">
+            <span class="qh-to">至</span>
+            <input type="date" v-model="qhEnd" class="qh-inp" :min="dateBounds.min" :max="dateBounds.max">
           </div>
           <div class="qh-ranges">
             <button v-for="r in qhRanges" :key="r.label" @click="setQhRange(r)" class="qhr-btn">{{ r.label }}</button>
@@ -345,12 +356,12 @@ const overview = ref([
   { label: '气象记录', value: '加载中...', color: '#06b6d4' },
   { label: '空气记录', value: '加载中...', color: '#10b981' },
   { label: '覆盖城市', value: '...', color: '#f59e0b' },
-  { label: '数据年限', value: '5年', color: '#8b5cf6' }
+  { label: '数据跨度', value: '...', color: '#8b5cf6' }
 ])
 const sysStats = ref([
-  { label: '气象站', value: '30+' },
-  { label: '数据量', value: '10W+' },
-  { label: '城市数', value: '...' }
+  { label: '覆盖城市', value: '...' },
+  { label: '数据总量', value: '...' },
+  { label: '分析样本', value: '...' }
 ])
 const sysStatus = ref([
   { name: '后端服务', ok: true },
@@ -358,17 +369,18 @@ const sysStatus = ref([
   { name: 'Ollama AI', ok: false }
 ])
 const quickStats = ref([
-  { icon: '☀️', label: '晴/多云', pct: 45, value: '45%', color: '#f59e0b' },
-  { icon: '🌧️', label: '雨天', pct: 28, value: '28%', color: '#06b6d4' },
-  { icon: '🌫️', label: '阴天', pct: 20, value: '20%', color: '#94a3b8' },
-  { icon: '❄️', label: '雪/雾', pct: 7, value: '7%', color: '#a5f3fc' }
+  { icon: '☀️', label: '晴/多云', pct: 0, value: '-', color: '#f59e0b' },
+  { icon: '🌧️', label: '雨天', pct: 0, value: '-', color: '#06b6d4' },
+  { icon: '🌫️', label: '阴天', pct: 0, value: '-', color: '#94a3b8' },
+  { icon: '❄️', label: '雪/雾', pct: 0, value: '-', color: '#a5f3fc' }
 ])
 const modules = [
+  { name: '大数据分析', path: '/bigdata', icon: '📡', desc: 'Hive+Spark 分析结果可视化', count: '9张图表', color: '#f59e0b' },
   { name: '天气分析', path: '/weather', icon: '🌤️', desc: '温度·降水·湿度·风向分析', count: '6张图表', color: '#06b6d4' },
   { name: '空气质量', path: '/air-quality', icon: '💨', desc: 'AQI·PM2.5·PM10·污染物', count: '5张图表', color: '#10b981' },
   { name: '行业指数', path: '/industry', icon: '📊', desc: '农业·航空·灾害风险指数', count: '4张图表', color: '#f59e0b' },
   { name: '天气预报', path: '/prediction', icon: '🤖', desc: '7天预报·温度走势分析', count: '3张图表', color: '#8b5cf6' },
-  { name: '预警中心', path: '/warnings', icon: '⚠️', desc: '极端天气预警·历史记录', count: '实时', color: '#ef4444' },
+  { name: '预警中心', path: '/warnings', icon: '⚠️', desc: 'Spark极端事件·历史预警', count: '实时', color: '#ef4444' },
   { name: 'AI智能问答', path: '/ai-chat', icon: '💬', desc: 'Ollama驱动·气象智能分析', count: '在线', color: '#ec4899' },
   { name: '历史数据查询', path: '/query', icon: '🔍', desc: '任意城市·任意时间段查询', count: '5年数据', color: '#06b6d4' },
   { name: '全国气象地图', path: '/map', icon: '🗺️', desc: '点击城市查看实况与历史', count: '30城市', color: '#10b981' }
@@ -418,12 +430,19 @@ const updateTime = () => {
   currentDate.value = now.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })
 }
 
+const formatWan = (n) => {
+  const num = Number(n) || 0
+  if (num >= 10000) return Math.round(num / 10000) + '万+'
+  return num.toLocaleString()
+}
+
 const fetchData = async () => {
   try {
-    const [rtRes, warnRes, ovRes] = await Promise.all([
+    const [rtRes, warnRes, ovRes, typeRes] = await Promise.all([
       axios.get('/api/realtime/now'),
       axios.get('/api/data/warnings'),
-      axios.get('/api/data/overview')
+      axios.get('/api/data/overview'),
+      axios.get('/api/data/weather/type-summary').catch(() => ({ data: { status: 'error' } }))
     ])
     if (rtRes.data.status === 'success') {
       const rt = rtRes.data.data
@@ -481,8 +500,19 @@ const fetchData = async () => {
       overview.value[0].value = Number(d.weather_count).toLocaleString()
       overview.value[1].value = Number(d.air_count).toLocaleString()
       overview.value[2].value = d.city_count + '个'
-      sysStats.value[2].value = d.city_count + '个'
+      overview.value[3].value = (d.data_years || 0) + '年'
+      overview.value[3].label = '数据跨度'
+      sysStats.value[0].value = d.city_count + '城'
+      sysStats.value[1].value = d.data_volume_label || '3165万+'
+      sysStats.value[2].value = formatWan(d.bigdata_train_features || d.mysql_total || 0)
       if (d.date_to) rankMonth.value = String(d.date_to).slice(0, 7)
+      if (d.date_from) dateBounds.value.min = String(d.date_from).slice(0, 10)
+      if (d.date_to) dateBounds.value.max = String(d.date_to).slice(0, 10)
+    }
+    if (typeRes.data.status === 'success' && typeRes.data.data?.length) {
+      quickStats.value = typeRes.data.data.map(t => ({
+        icon: t.icon, label: t.label, pct: t.pct, value: t.value, color: t.color
+      }))
     }
   } catch (e) { console.error(e) }
 }
@@ -668,6 +698,10 @@ const qhRanges = [
   {label:'近半年',days:180},{label:'近1年',days:365},{label:'近3年',days:1095}
 ]
 const rankMonth = ref('2026-03')
+const availableMonths = ref([])
+const dateBounds = ref({ min: '', max: '' })
+const qhStartMonth = ref('')
+const qhEndMonth = ref('')
 const rankMetric = ref('aqi')
 const rankLoading = ref(false)
 const customRank = ref([])
@@ -771,11 +805,46 @@ const fetchCustomRank = async () => {
   }
 }
 const setQhRange = (r) => {
-  const end = new Date('2026-03-13'), start = new Date(end)
+  const end = dateBounds.value.max ? new Date(dateBounds.value.max) : new Date()
+  const start = new Date(end)
   start.setDate(start.getDate() - r.days)
-  qhEnd.value = end.toISOString().slice(0,10)
-  qhStart.value = start.toISOString().slice(0,10)
+  if (dateBounds.value.min && start < new Date(dateBounds.value.min)) {
+    start.setTime(new Date(dateBounds.value.min).getTime())
+  }
+  qhEnd.value = end.toISOString().slice(0, 10)
+  qhStart.value = start.toISOString().slice(0, 10)
+  qhStartMonth.value = qhStart.value.slice(0, 7)
+  qhEndMonth.value = qhEnd.value.slice(0, 7)
 }
+
+const monthLastDay = (ym) => {
+  const [y, m] = ym.split('-').map(Number)
+  return new Date(y, m, 0).getDate()
+}
+
+const syncQhDates = () => {
+  if (qhStartMonth.value) qhStart.value = `${qhStartMonth.value}-01`
+  if (qhEndMonth.value) {
+    const last = monthLastDay(qhEndMonth.value)
+    qhEnd.value = `${qhEndMonth.value}-${String(last).padStart(2, '0')}`
+  }
+}
+
+const loadAvailableMonths = async () => {
+  try {
+    const res = await axios.get('/api/data/available-months')
+    if (res.data.status === 'success' && res.data.data?.length) {
+      availableMonths.value = res.data.data
+      if (!availableMonths.value.includes(rankMonth.value)) {
+        rankMonth.value = availableMonths.value[0]
+      }
+      qhEndMonth.value = availableMonths.value[0]
+      qhStartMonth.value = availableMonths.value[Math.min(11, availableMonths.value.length - 1)] || availableMonths.value[0]
+      syncQhDates()
+    }
+  } catch (e) { console.error(e) }
+}
+
 const goQhQuery = () => {
   router.push({path:'/query', query:{city:qhCity.value, type:qhType.value, start:qhStart.value, end:qhEnd.value}})
 }
@@ -859,6 +928,7 @@ onMounted(async () => {
       loadForecastPanel()
     }
   }).catch(()=>{})
+  loadAvailableMonths()
   fetchCustomRank()
   // 每60秒自动刷新实况数据
   refreshTimer = setInterval(fetchData, 60000)
@@ -1079,7 +1149,10 @@ onUnmounted(() => {
 .qh-type-row button{flex:1;padding:.35rem;background:rgba(6,182,212,0.06);border:1px solid rgba(6,182,212,0.15);border-radius:.4rem;color:#94a3b8;font-size:.75rem;cursor:pointer;transition:all .2s}
 .qh-type-row button.active{background:rgba(6,182,212,0.2);border-color:rgba(6,182,212,0.5);color:#06b6d4;font-weight:700}
 .qh-date-row{display:flex;align-items:center;gap:.35rem}
-.qh-inp{flex:1;padding:.35rem .4rem;background:rgba(2,9,23,0.8);border:1px solid rgba(6,182,212,0.2);border-radius:.35rem;color:#e2e8f0;font-size:.72rem;outline:none;min-width:0}
+.qh-date-fine{margin-top:.35rem;opacity:.85}
+.qh-sel-month{flex:1;padding:.35rem .4rem;background:rgba(2,9,23,0.8);border:1px solid rgba(6,182,212,0.25);border-radius:.35rem;color:#e2e8f0;font-size:.72rem;outline:none;min-width:0;cursor:pointer}
+.qh-inp{flex:1;padding:.35rem .4rem;background:rgba(2,9,23,0.8);border:1px solid rgba(6,182,212,0.2);border-radius:.35rem;color:#e2e8f0;font-size:.72rem;outline:none;min-width:0;color-scheme:dark}
+.qh-inp::-webkit-calendar-picker-indicator,.rank-month::-webkit-calendar-picker-indicator{filter:invert(0.85);cursor:pointer;opacity:1}
 .qh-to{font-size:.72rem;color:#64748b;flex-shrink:0}
 .qh-ranges{display:flex;flex-wrap:wrap;gap:.3rem}
 .qhr-btn{padding:.2rem .4rem;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.2);border-radius:.3rem;color:#a78bfa;font-size:.68rem;cursor:pointer;transition:all .2s}
@@ -1118,7 +1191,7 @@ onUnmounted(() => {
 .rank-link{font-size:.68rem;color:#93c5fd;text-decoration:none;font-weight:600;text-transform:none;letter-spacing:0}
 .rank-link:hover{color:#dbeafe}
 .rank-toolbar{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;margin-bottom:.55rem}
-.rank-month,.rank-metric{width:100%;padding:.45rem .6rem;background:rgba(7,15,26,0.62);border:1px solid rgba(125,211,252,0.16);border-radius:.45rem;color:#dbeafe;font-size:.78rem;outline:none}
+.rank-month,.rank-metric{width:100%;padding:.45rem .6rem;background:rgba(7,15,26,0.62);border:1px solid rgba(125,211,252,0.16);border-radius:.45rem;color:#dbeafe;font-size:.78rem;outline:none;cursor:pointer}
 .rank-meta{display:flex;justify-content:space-between;gap:.5rem;margin-bottom:.55rem;font-size:.68rem;color:#7dd3fc}
 .rank-list{display:flex;flex-direction:column;gap:.45rem;max-height:200px;overflow-y:auto;padding-right:.15rem}
 .rank-row{display:flex;align-items:center;gap:.55rem;padding:.42rem .5rem;border-radius:.55rem;background:rgba(125,211,252,0.05);border:1px solid rgba(125,211,252,0.08)}

@@ -38,6 +38,6 @@ except ImportError:
         'host': _os.getenv('MYSQL_HOST', 'localhost'),
         'user': _os.getenv('MYSQL_USER', 'root'),
         'password': _os.getenv('MYSQL_PASSWORD', ''),
-        'database': _os.getenv('MYSQL_DATABASE', 'hive_weather_db'),
+        'database': _os.getenv('MYSQL_DATABASE', 'hadoop_project'),
         'charset': 'utf8mb4',
     }

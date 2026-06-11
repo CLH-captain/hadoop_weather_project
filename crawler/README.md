@@ -1,58 +1,33 @@
-# Crawler
+# Crawler（可选）
 
-从 [天气后报](https://www.tianqihoubao.com/) 爬取历史天气与空气质量数据。
+从 [天气后报](https://www.tianqihoubao.com/) 爬取历史数据，用于补充 `bigdata/data/raw` 或本地 CSV。
 
-## 目录结构
+**Web 可视化与 MySQL 的主数据源是 `bigdata/data/warehouse`，不是 crawler 直导。**
+
+## 目录
 
 ```
 crawler/
-├── main.py              # 交互式入口
-├── config.py            # 路径与数据库配置（复用 backend）
-├── config.json          # 爬虫参数与城市列表
-├── spiders/             # 爬虫核心
-├── scripts/             # 运维脚本
-├── utils/
-├── data_output/         # 输出 CSV（git 忽略，本地保留）
-├── logs/                # 运行日志
-└── backup/              # CSV 自动备份
+├── main.py           # 交互式入口
+├── config.json       # 城市列表与爬虫参数
+├── spiders/
+├── scripts/          # update_latest.py 等
+└── data_output/      # 本地 CSV（git 忽略）
 ```
 
-## 快速开始
-
-使用项目根目录统一虚拟环境：
+## 使用（需根目录 .venv）
 
 ```powershell
-# 项目根目录
-.\.venv\Scripts\activate
 cd crawler
+python main.py              # 全量 / 增量爬取
+python scripts/update_latest.py --days 7
 ```
 
-### 全量爬取（首次）
+## 与主项目的关系
 
-```powershell
-python main.py
-# 选 2 → 爬取所有城市天气 → 选 5 → 合并数据
+```
+crawler → data_output CSV →（可选）进入 warehouse 加工链
+warehouse → clean_overlap → import_warehouse_* → MySQL → 前端
 ```
 
-### 增量更新（日常）
-
-```powershell
-python scripts/update_latest.py           # 最近 30 天
-python scripts/update_latest.py --days 7  # 最近 7 天
-python scripts/update_latest.py --rollback
-```
-
-### 同步到 backend
-
-```powershell
-python backend/scripts/import_data.py
-python backend/scripts/seed_derived_data.py
-python backend/scripts/rebuild_features.py
-python backend/scripts/retrain_model.py
-python backend/scripts/generate_forecasts.py
-```
-
-## 配置
-
-- 城市列表、爬虫延迟等：编辑 `config.json`
-- 数据库密码：编辑 `backend/.env`（crawler 自动复用 backend 配置）
+数据库配置复用 `backend/.env`（`MYSQL_DATABASE=hadoop_project`）。

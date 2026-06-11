@@ -4,8 +4,8 @@ BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(BACKEND_DIR)
 MODEL_DIR = os.path.join(BACKEND_DIR, 'models')
 SQL_DIR = os.path.join(BACKEND_DIR, 'sql')
-CSV_PATH = os.path.join(PROJECT_ROOT, 'crawler', 'data_output', 'merged_weather_data.csv')
-AIR_QUALITY_CSV = os.path.join(PROJECT_ROOT, 'crawler', 'data_output', 'merged_air_quality_data.csv')
+BIGDATA_HIVE_EXPORT = os.path.join(PROJECT_ROOT, 'bigdata', 'data', 'hive_export')
+BIGDATA_SPARK_EXPORT = os.path.join(PROJECT_ROOT, 'bigdata', 'data', 'spark_export')
 
 
 def _load_dotenv():
@@ -19,7 +19,7 @@ def _load_dotenv():
             if not line or line.startswith('#') or '=' not in line:
                 continue
             key, _, value = line.partition('=')
-            os.environ.setdefault(key.strip(), value.strip())
+            os.environ[key.strip()] = value.strip()
 
 
 _load_dotenv()
@@ -29,7 +29,7 @@ DB_CONFIG = {
     'host': os.getenv('MYSQL_HOST', 'localhost'),
     'user': os.getenv('MYSQL_USER', 'root'),
     'password': os.getenv('MYSQL_PASSWORD', ''),
-    'database': os.getenv('MYSQL_DATABASE', 'hive_weather_db'),
+    'database': os.getenv('MYSQL_DATABASE', 'hadoop_project'),
     'port': int(os.getenv('MYSQL_PORT', '3306')),
     'charset': 'utf8mb4',
     'use_unicode': True,
@@ -41,9 +41,15 @@ DEBUG = os.getenv('FLASK_DEBUG', 'true').lower() in ('1', 'true', 'yes')
 
 # 安全与第三方服务
 SECRET_KEY = os.getenv('JWT_SECRET', 'dev-only-change-in-production')
+QWEATHER_ENABLED = os.getenv('QWEATHER_ENABLED', 'false').lower() in ('1', 'true', 'yes')
 QWEATHER_API_KEY = os.getenv('QWEATHER_API_KEY', '')
-OLLAMA_API_URL = os.getenv('OLLAMA_API_URL', 'http://localhost:11434/api/generate')
-OLLAMA_MODEL = os.getenv('OLLAMA_MODEL', 'deepseek-r1:1.5b')
+QWEATHER_API_HOST = os.getenv('QWEATHER_API_HOST', 'mb46h4gguj.re.qweatherapi.com')
+OLLAMA_BASE_URL = os.getenv('OLLAMA_BASE_URL', 'http://127.0.0.1:11434').rstrip('/')
+OLLAMA_CHAT_URL = os.getenv('OLLAMA_CHAT_URL', f'{OLLAMA_BASE_URL}/api/chat')
+OLLAMA_API_URL = os.getenv('OLLAMA_API_URL', f'{OLLAMA_BASE_URL}/api/generate')
+OLLAMA_MODEL = os.getenv('OLLAMA_MODEL', 'qwen3.5:4b')
+OLLAMA_THINK = os.getenv('OLLAMA_THINK', 'true').lower() in ('1', 'true', 'yes')
+OLLAMA_NUM_PREDICT = int(os.getenv('OLLAMA_NUM_PREDICT', '8192'))
 
 FEATURE_COLS = [
     'month_num', 'season_num', 'weekday_num',

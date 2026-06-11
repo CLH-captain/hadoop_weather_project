@@ -26,6 +26,13 @@ crawler/logs/
 crawler/backup/
 crawler/data_output/
 
+# 大数据 staging（本地生成，不纳入版本库）
+bigdata/data/
+bigdata/config.env
+hive_vm_scripts.tar
+spark_vm_scripts.tar
+bigdata_scripts.tar
+
 # 模型文件（可通过 scripts/retrain_model.py 重新生成）
 backend/models/*.pkl
 

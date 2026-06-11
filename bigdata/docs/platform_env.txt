@@ -1,28 +1,44 @@
-# 普开平台环境记录（Step 0 填写）
+# 双虚拟机环境记录
+
+## Hive VM
 
 填写日期：
-学号/用户名：
+用户名（whoami）：
 VM 主机名：
 
-## hdfs version
+### hdfs version
 
 
-## hive --version
+### hive --version
 
 
-## spark-submit --version
+### hdfs dfs -ls /user/xxx
 
 
-## jps 输出
+### hive -e "show databases;"
 
 
-## hdfs dfs -ls / 输出
+---
+
+## Spark VM
+
+填写日期：
+用户名（whoami）：
+VM 主机名：
+
+### hdfs version
 
 
-## 个人 HDFS 目录（如 /user/xxx/weather）
+### spark-submit --version
 
 
-## hive -e "show databases;" 输出
+### hdfs dfs -ls /user/xxx
 
 
-## 备注（内存、能否联网 wget、数据上传方式等）
+---
+
+## 备注
+
+- 两台是否共享 HDFS：是 / 否
+- 数据上传方式：网页分卷 / WinSCP
+- 项目目录（如 ~/hadoop_project）：

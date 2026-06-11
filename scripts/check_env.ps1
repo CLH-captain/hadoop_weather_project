@@ -32,13 +32,21 @@ if (Test-Path $rootVenv) {
 }
 
 Write-Host ""
-Write-Host "=== Data ==="
-$csv = Join-Path $Root "crawler\data_output\merged_weather_data.csv"
-if (Test-Path $csv) {
-    $sizeMB = [math]::Round((Get-Item $csv).Length / 1MB, 2)
-    Write-Host "OK: merged_weather_data.csv ${sizeMB} MB"
+Write-Host "=== Data (warehouse) ==="
+$overlap = Join-Path $Root "bigdata\data\warehouse\clean\overlap\manifest.json"
+if (Test-Path $overlap) {
+    Write-Host "OK: clean/overlap manifest exists"
 } else {
-    Write-Host "WARN: CSV missing — run crawler first"
+    Write-Host "WARN: run clean_overlap_data.py or copy warehouse data first"
+}
+
+Write-Host ""
+Write-Host "=== Backend .env ==="
+$envFile = Join-Path $Root "backend\.env"
+if (Test-Path $envFile) {
+    Write-Host "OK: backend/.env"
+} else {
+    Write-Host "WARN: copy backend/.env.example to backend/.env"
 }
 
 Write-Host ""

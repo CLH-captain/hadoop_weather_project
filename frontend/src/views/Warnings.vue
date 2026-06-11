@@ -22,11 +22,11 @@
             <span class="wc-city">{{ w.city }}</span>
             <span class="wc-date">{{ w.date }}</span>
           </div>
-          <div class="wc-type">{{ w.day_weather }}</div>
+          <div class="wc-type">{{ w.day_weather || (w.is_extreme_heat ? '极端高温(P95)' : '极端事件') }}</div>
           <div class="wc-stats">
             <span>🌡 {{ w.max_temp }}°C / {{ w.min_temp }}°C</span>
-            <span>💧 {{ w.humidity }}%</span>
-            <span>🌧 {{ w.precipitation }}mm</span>
+            <span v-if="w.humidity">💧 {{ w.humidity }}%</span>
+            <span v-if="w.precipitation">🌧 {{ w.precipitation }}mm</span>
           </div>
           <div class="wc-badge" :class="getBadgeClass(w)">{{ getBadgeText(w) }}</div>
         </div>
@@ -67,11 +67,10 @@ const fetchCities = async () => {
 }
 
 const getWarnClass = (w) => {
-  // 根据预警类型和强度分配等级
   const weather = w.day_weather || ''
   const temp = w.max_temp || 0
-  
-  // 红色预警：极端天气
+  if (w.is_extreme_heat === 1) return 'warn-red'
+  if (w.is_extreme_disaster === 1) return 'warn-orange'
   if (weather.includes('暴雨') || weather.includes('暴雪') || weather.includes('龙卷风')) return 'warn-red'
   if (temp > 40 || temp < -20) return 'warn-red'
   
@@ -115,6 +114,8 @@ const getBadgeClass = (w) => {
 }
 
 const getBadgeText = (w) => {
+  if (w.is_extreme_heat === 1) return '🔴 Spark·极端高温'
+  if (w.is_extreme_disaster === 1) return '🟠 Spark·极端灾害'
   const cls = getWarnClass(w)
   if (cls === 'warn-red') return '🔴 红色预警'
   if (cls === 'warn-orange') return '🟠 橙色预警'

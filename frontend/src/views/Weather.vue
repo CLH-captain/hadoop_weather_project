@@ -7,9 +7,20 @@
         <select v-model="city" @change="loadAll" class="sel">
           <option v-for="c in cities" :key="c" :value="c">{{ c }}</option>
         </select>
+        <input v-model="hourlyStart" type="date" class="sel" @change="loadHourly">
+        <span class="sep">~</span>
+        <input v-model="hourlyEnd" type="date" class="sel" @change="loadHourly">
       </div>
     </nav>
+    <div v-if="sparseWarning" class="sparse-banner">
+      ⚠️ 该城市原始气象数据不足（仅 {{ sparseWeatherDays }} 天记录），图表仅供参考
+    </div>
     <div class="charts-grid">
+      <div class="chart-card span2">
+        <div class="card-title">⏱️ 小时级气温曲线（warehouse 原始小时数据）</div>
+        <div v-if="hourlyHint" class="hint">{{ hourlyHint }}</div>
+        <div ref="chartHourly" class="chart-box h300"></div>
+      </div>
       <div class="chart-card span2">
         <div class="card-title">📈 温度趋势分析（月均值）</div>
         <div ref="chartTemp" class="chart-box h300"></div>
@@ -39,7 +50,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import axios from 'axios'
 import * as echarts from 'echarts'
 
@@ -51,7 +62,15 @@ const chartHumidity = ref(null)
 const chartType = ref(null)
 const chartWind = ref(null)
 const chartCity = ref(null)
+const chartHourly = ref(null)
+const hourlyStart = ref('')
+const hourlyEnd = ref('')
+const hourlyHint = ref('')
+const sparseCities = ref({})
 let instances = []
+
+const sparseWeatherDays = computed(() => sparseCities.value[city.value] ?? 0)
+const sparseWarning = computed(() => city.value in sparseCities.value)
 
 const BG = '#0f172a'
 const TC = '#94a3b8'
@@ -78,6 +97,38 @@ const loadAll = () => {
   loadType()
   loadWind()
   loadCityComp()
+  loadHourly()
+}
+
+const loadHourly = async () => {
+  if (!hourlyStart.value || !hourlyEnd.value) return
+  try {
+    const res = await axios.get('/api/data/weather/hourly', {
+      params: { city: city.value, start: hourlyStart.value, end: hourlyEnd.value }
+    })
+    if (res.data.status !== 'success') {
+      hourlyHint.value = res.data.message || '小时数据未就绪'
+      return
+    }
+    hourlyHint.value = ''
+    const d = res.data.data
+    const c = init(chartHourly.value)
+    c.setOption({
+      backgroundColor: BG,
+      tooltip: { ...TT, trigger: 'axis' },
+      grid: GRID,
+      xAxis: xAxis(d.map(r => r.label)),
+      yAxis: yAxis('温度(°C)'),
+      series: [{
+        name: '气温', type: 'line', smooth: true, showSymbol: false,
+        data: d.map(r => r.temp_c),
+        lineStyle: { color: '#f97316', width: 2 },
+        areaStyle: { color: 'rgba(249,115,22,0.12)' }
+      }]
+    })
+  } catch (e) {
+    hourlyHint.value = '小时数据未导入，请在后端运行 import_warehouse_hourly.py --weather'
+  }
 }
 
 const loadTemp = async () => {
@@ -210,6 +261,19 @@ onMounted(async () => {
   try {
     const res = await axios.get('/api/data/cities')
     if (res.data.status === 'success') cities.value = res.data.data
+    const sparse = await axios.get('/api/data/weather/sparse-cities')
+    if (sparse.data.status === 'success') {
+      sparseCities.value = Object.fromEntries(
+        sparse.data.data.map(r => [r.city, r.weather_days])
+      )
+    }
+    const ov = await axios.get('/api/data/overview')
+    if (ov.data.status === 'success' && ov.data.data.date_to) {
+      hourlyEnd.value = String(ov.data.data.date_to).slice(0, 10)
+      const end = new Date(hourlyEnd.value)
+      end.setDate(end.getDate() - 6)
+      hourlyStart.value = end.toISOString().slice(0, 10)
+    }
   } catch(e){}
   loadAll()
 })
@@ -225,7 +289,10 @@ onUnmounted(() => instances.forEach(c => c.dispose()))
 .back:hover{color:#a5f3fc}
 .nav h2{font-size:1.1rem;font-weight:700}
 .nav-right{display:flex;align-items:center;gap:.75rem}
-.sel{padding:.4rem .8rem;background:rgba(15,23,42,0.9);border:1px solid rgba(6,182,212,0.3);border-radius:.4rem;color:#e2e8f0;font-size:.85rem;cursor:pointer;outline:none}
+.sel{padding:.4rem .8rem;background:rgba(15,23,42,0.9);border:1px solid rgba(6,182,212,0.3);border-radius:.4rem;color:#e2e8f0;font-size:.85rem;cursor:pointer;outline:none;color-scheme:dark}
+.sep{color:#64748b;font-size:.85rem}
+.hint{font-size:.75rem;color:#f59e0b;margin-bottom:.5rem}
+.sparse-banner{margin:0 1rem;padding:.65rem 1rem;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);border-radius:.5rem;color:#fbbf24;font-size:.85rem;line-height:1.5}
 .charts-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem;padding:1rem}
 .chart-card{background:rgba(15,23,42,0.8);border:1px solid rgba(6,182,212,0.12);border-radius:.75rem;padding:1rem;transition:border-color .3s}
 .chart-card:hover{border-color:rgba(6,182,212,0.35)}

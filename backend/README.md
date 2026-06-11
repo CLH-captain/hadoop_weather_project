@@ -7,30 +7,25 @@ Flask + MySQL 气象预测后端。
 ```
 backend/
 ├── app.py              # 服务入口
-├── config.py           # 统一配置（支持 .env）
-├── .env.example        # 环境变量模板
-├── routes/             # API 路由
-├── models/             # ML 模型 (.pkl，由 retrain_model.py 生成)
-├── scripts/            # 离线脚本
+├── config.py           # 配置（读取 .env）
+├── routes/             # API 蓝图
+├── models/             # ML 模型 (.pkl)
+├── scripts/            # 数据清洗 / 导入 / 训练
 └── sql/                # 建表脚本
 ```
 
-## 配置
-
-```powershell
-copy .env.example .env
-```
+## 配置（`.env`）
 
 | 变量 | 说明 |
 |------|------|
-| `MYSQL_PASSWORD` | MySQL 密码（必填） |
-| `JWT_SECRET` | 登录 Token 签名密钥 |
-| `QWEATHER_API_KEY` | 和风天气 Key（实时天气，可选） |
-| `OLLAMA_API_URL` | Ollama 地址（AI 问答，可选） |
+| `MYSQL_*` | 数据库连接（库名默认 `hadoop_project`） |
+| `JWT_SECRET` | 登录 Token 签名 |
+| `QWEATHER_ENABLED` | 是否启用和风天气（默认 `false`） |
+| `QWEATHER_API_KEY` / `QWEATHER_API_HOST` | 和风天气 |
+| `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | AI 问答（可选） |
+| `FLASK_DEBUG` | 开发模式 |
 
 ## 启动
-
-在项目根目录激活统一虚拟环境后启动：
 
 ```powershell
 # 项目根目录
@@ -39,34 +34,49 @@ cd backend
 python app.py
 ```
 
-## 数据库初始化
+## 数据库（新库按顺序执行 sql/）
 
-```sql
--- 按顺序执行 sql/ 目录下脚本
-init_data.sql
-init_ads_tables.sql
-init_users_table.sql
-```
+1. `init_data.sql` — 日级 ODS
+2. `init_ads_tables.sql` — ADS / 预测
+3. `init_users_table.sql` — 用户
+4. `init_hourly_tables.sql` — 小时表
+
+已有库：导入脚本会通过 `db_schema.py` 自动补列。
 
 ## 数据流水线
 
 ```powershell
-python backend/scripts/import_data.py          # CSV → weather_data
-python backend/scripts/import_air_quality.py   # 可选
-python backend/scripts/seed_derived_data.py    # 湿度/降水/行业指数
-python backend/scripts/rebuild_features.py     # 训练特征
-python backend/scripts/retrain_model.py        # 训练模型
-python backend/scripts/generate_forecasts.py   # 7天预测入库
-python backend/scripts/verify_features.py      # 验证特征表
+python backend/scripts/clean_overlap_data.py              # 可选：重新清洗 warehouse
+python backend/scripts/import_warehouse_daily.py          # 日级 → MySQL
+python backend/scripts/import_warehouse_hourly.py --weather # 小时级
+python backend/scripts/seed_derived_data.py               # 行业指数
+python backend/scripts/import_bigdata_exports.py          # Hive/Spark ADS
+python backend/scripts/rebuild_features.py
+python backend/scripts/retrain_model.py
+python backend/scripts/generate_forecasts.py
 ```
 
-## API 模块
+## API
 
 | 前缀 | 说明 |
 |------|------|
-| `/api/auth` | 注册/登录 |
-| `/api/data` | 数据查询与图表 |
-| `/api/predict` | 7天预测 |
-| `/api/realtime` | 实时天气 |
+| `/api/auth` | 注册 / 登录 |
+| `/api/data` | 图表、查询、概览 |
+| `/api/bigdata` | Hive/Spark ADS 分析结果 |
+| `/api/predict` | 7 日预测 |
+| `/api/realtime` | 实时天气快照 |
 | `/api/ai` | Ollama 问答 |
 | `/api/health` | 健康检查 |
+
+## scripts/ 说明
+
+| 脚本 | 用途 |
+|------|------|
+| `clean_overlap_data.py` | warehouse → clean/overlap CSV |
+| `finalize_clean_overlap.py` | 单独补全 overlap（通常由 clean 自动调用） |
+| `import_warehouse_daily.py` | 日级入库 |
+| `import_warehouse_hourly.py` | 小时入库 |
+| `import_bigdata_exports.py` | 分析 CSV → ads_* |
+| `seed_derived_data.py` | industry_index |
+| `rebuild_features.py` / `retrain_model.py` / `generate_forecasts.py` | 预测链路 |
+| `verify_features.py` | 开发自检 |

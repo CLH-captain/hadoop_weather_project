@@ -10,5 +10,8 @@
     "**/.venv": true,
     "**/node_modules": true,
     "**/.specstory": true
+  },
+  "files.watcherExclude": {
+    "**/target": true
   }
 }
