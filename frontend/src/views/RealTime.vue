@@ -66,6 +66,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import axios from 'axios'
 import * as echarts from 'echarts'
+import { CITY_COORDS } from '../constants/cityCoords'
 
 const router = useRouter()
 const mapEl = ref(null)
@@ -76,9 +77,6 @@ const currentTime = ref('')
 const lastUpdate = ref('')
 let mapInstance = null, clockTimer = null, refreshTimer = null
 
-const CITY_COORDS = {
-  '\u4e0a\u6d77':[121.47, 31.23],'\u5317\u4eac':[116.4, 39.9],'\u5e7f\u5dde':[113.26, 23.13],'\u6df1\u5733':[114.06, 22.55],'\u6210\u90fd':[104.07, 30.67],'\u6b66\u6c49':[114.3, 30.6],'\u897f\u5b89':[108.95, 34.27],'\u5357\u4eac':[118.78, 32.07],'\u676d\u5dde':[120.15, 30.28],'\u957f\u6c99':[112.94, 28.23],'\u90d1\u5dde':[113.65, 34.76],'\u91cd\u5e86':[106.55, 29.57],'\u6c88\u9633':[123.43, 41.8],'\u54c8\u5c14\u6ee8':[126.53, 45.8],'\u957f\u6625':[125.32, 43.82],'\u5929\u6d25':[117.2, 39.12],'\u77f3\u5bb6\u5e84':[114.52, 38.05],'\u592a\u539f':[112.55, 37.87],'\u5408\u80a5':[117.27, 31.86],'\u5357\u660c':[115.89, 28.68],'\u798f\u5dde':[119.3, 26.08],'\u6d4e\u5357':[117.0, 36.68],'\u9752\u5c9b':[120.33, 36.07],'\u6606\u660e':[102.83, 25.05],'\u8d35\u9633':[106.63, 26.65],'\u5357\u5b81':[108.37, 22.82],'\u6d77\u53e3':[110.2, 20.05],'\u5170\u5dde':[103.73, 36.03],'\u897f\u5b81':[101.78, 36.62],'\u4e4c\u9c81\u6728\u9f50':[87.62, 43.82]
-}
 const layers = [
   {key:'temp',label:'\u5b9e\u65f6\u6e29\u5ea6',color:'#f97316',gradient:'linear-gradient(90deg,#1e3a8a,#3b82f6,#06b6d4,#10b981,#f59e0b,#ef4444)',min:'-10\u00b0C',max:'40\u00b0C'},
   {key:'humidity',label:'\u76f8\u5bf9\u6e7f\u5ea6',color:'#06b6d4',gradient:'linear-gradient(90deg,#fef3c7,#34d399,#06b6d4,#1e3a5f)',min:'0%',max:'100%'},
@@ -121,7 +119,11 @@ const goQuery = type => { if(hoverCity.value) router.push({path:'/query',query:{
 const loadData = async () => {
   try {
     const res = await axios.get('/api/realtime/now')
-    if(res.data.status==='success'){allCities.value=res.data.data;lastUpdate.value=res.data.server_time;updateMap()}
+    if(res.data.status==='success'){
+      allCities.value=res.data.data
+      lastUpdate.value=res.data.snapshot_date ? `${res.data.snapshot_date} 快照` : res.data.server_time
+      updateMap()
+    }
   } catch(e) {
     if(!allCities.value.length){
       allCities.value=[{city:'\u5317\u4eac',temp:18,feels_like:16,humidity:45,wind_dir:'\u5317\u98ce',wind_scale:'3',wind_speed:12,pressure:1012,vis:15,weather_text:'\u6674',updated_at:'--'},{city:'\u4e0a\u6d77',temp:22,feels_like:21,humidity:68,wind_dir:'\u4e1c\u98ce',wind_scale:'2',wind_speed:8,pressure:1008,vis:12,weather_text:'\u591a\u4e91',updated_at:'--'}]

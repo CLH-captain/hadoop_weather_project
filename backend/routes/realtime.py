@@ -1,12 +1,17 @@
 from flask import Blueprint, jsonify
 import requests
 import mysql.connector
-from config import DB_CONFIG, QWEATHER_ENABLED, QWEATHER_API_KEY, QWEATHER_API_HOST
+from config import (
+    DB_CONFIG, QWEATHER_ENABLED, QWEATHER_API_KEY, QWEATHER_API_HOST,
+    WEATHER_SPARSE_DAY_THRESHOLD,
+)
 from datetime import datetime
+from utils.city_scope import OVERLAP_CITIES
+from utils.history_estimate import enrich_history_row
 
 bp = Blueprint('realtime', __name__, url_prefix='/api/realtime')
 
-# 30个城市及其和风天气 LocationID
+# 30个城市及其和风天气 LocationID（API 开启时使用）
 CITY_LOCATION = {
     '北京': '101010100', '上海': '101020100', '广州': '101280101',
     '深圳': '101280601', '成都': '101270101', '武汉': '101200101',
@@ -19,6 +24,14 @@ CITY_LOCATION = {
     '贵阳': '101260101', '南宁': '101300101', '海口': '101310101',
     '兰州': '101160101', '西宁': '101150101', '乌鲁木齐': '101130101'
 }
+
+_HISTORY_SELECT = """
+    SELECT city, date, day_weather, max_temp, min_temp, avg_temp,
+           humidity, precipitation, wind_direction, wind_level,
+           wind_speed_ms, pressure_hpa
+    FROM weather_data
+"""
+
 
 def get_db():
     conn = mysql.connector.connect(**DB_CONFIG)
@@ -56,73 +69,131 @@ def init_realtime_table():
     except Exception as e:
         print(f'[Realtime] 表初始化失败: {e}')
 
-def _history_snapshot_sql():
-    return """
-        SELECT w.city, w.date, w.day_weather, w.max_temp, w.min_temp,
-               w.humidity, w.wind_direction, w.wind_level, w.wind_speed_ms, w.pressure_hpa
-        FROM weather_data w
-        INNER JOIN (
-            SELECT city, MAX(date) AS latest_date
-            FROM weather_data
-            GROUP BY city
-        ) latest ON w.city = latest.city AND w.date = latest.latest_date
-        ORDER BY w.city
-    """
 
-def _row_to_realtime(row):
-    max_temp = row.get('max_temp')
-    min_temp = row.get('min_temp')
-    temp = max_temp if max_temp is not None else min_temp
-    wind_ms = row.get('wind_speed_ms')
-    wind_kmh = round(float(wind_ms) * 3.6, 1) if wind_ms is not None else None
-    return {
-        'city': row['city'],
-        'obs_time': str(row.get('date', '')),
-        'temp': temp,
-        'feels_like': temp,
-        'humidity': row.get('humidity'),
-        'precip': None,
-        'pressure': int(round(row['pressure_hpa'])) if row.get('pressure_hpa') else None,
-        'vis': None,
-        'wind_dir': row.get('wind_direction') or '',
-        'wind_scale': row.get('wind_level') or '',
-        'wind_speed': wind_kmh,
-        'weather_text': row.get('day_weather') or '',
-        'weather_icon': '',
-        'updated_at': str(row.get('date', '')),
-        'source': 'history',
-    }
+def _get_sparse_cities(cursor) -> set[str]:
+    cursor.execute(
+        """
+        SELECT city FROM weather_data
+        GROUP BY city
+        HAVING COUNT(*) < %s
+        """,
+        (WEATHER_SPARSE_DAY_THRESHOLD,),
+    )
+    return {r['city'] for r in cursor.fetchall()}
+
+
+def _get_global_latest_date(cursor):
+    cursor.execute('SELECT MAX(date) AS latest_date FROM weather_data')
+    row = cursor.fetchone()
+    return row['latest_date'] if row else None
+
+
+def _load_aqi_map(cursor, snapshot_date) -> dict:
+    """同日空气质量，供城市实况列表 AQI 列展示。"""
+    cursor.execute(
+        """
+        SELECT city, aqi, air_quality
+        FROM air_quality_data
+        WHERE date = %s
+        """,
+        (snapshot_date,),
+    )
+    return {r['city']: r for r in cursor.fetchall()}
+
+
+def _attach_aqi(item: dict, aqi_map: dict) -> dict:
+    aqi_row = aqi_map.get(item.get('city'), {})
+    item['aqi'] = aqi_row.get('aqi')
+    item['air_quality'] = aqi_row.get('air_quality')
+    return item
+
+
+def _row_is_valid_snapshot(row) -> bool:
+    if not row:
+        return False
+    city = row.get('city')
+    if city not in OVERLAP_CITIES:
+        return False
+    if row.get('max_temp') is None and row.get('min_temp') is None:
+        return False
+    if not (row.get('day_weather') or '').strip():
+        return False
+    return True
+
 
 def fetch_history_snapshot(city=None):
-    """从 weather_data 最近日数据读取，不调用和风 API"""
+    """从 weather_data 全局最新日读取快照，不调用和风 API。"""
     try:
         conn = get_db()
         cursor = conn.cursor(dictionary=True)
-        if city:
-            cursor.execute(
-                """
-                SELECT city, date, day_weather, max_temp, min_temp,
-                       humidity, wind_direction, wind_level, wind_speed_ms, pressure_hpa
-                FROM weather_data
-                WHERE city = %s
-                ORDER BY date DESC
-                LIMIT 1
-                """,
-                (city,),
-            )
-            row = cursor.fetchone()
+        latest_date = _get_global_latest_date(cursor)
+        if not latest_date:
             cursor.close()
             conn.close()
-            return _row_to_realtime(row) if row else None
+            return [] if city is None else None
 
-        cursor.execute(_history_snapshot_sql())
+        sparse_cities = _get_sparse_cities(cursor)
+
+        if city:
+            if city in sparse_cities or city not in OVERLAP_CITIES:
+                cursor.close()
+                conn.close()
+                return None
+            cursor.execute(
+                f"""
+                {_HISTORY_SELECT}
+                WHERE city = %s AND date = %s
+                LIMIT 1
+                """,
+                (city, latest_date),
+            )
+            row = cursor.fetchone()
+            aqi_map = _load_aqi_map(cursor, latest_date)
+            cursor.close()
+            conn.close()
+            if not _row_is_valid_snapshot(row):
+                return None
+            result = _attach_aqi(enrich_history_row(row), aqi_map)
+            result['snapshot_date'] = str(latest_date)
+            return result
+
+        cursor.execute(
+            f"""
+            {_HISTORY_SELECT}
+            WHERE date = %s
+            ORDER BY city
+            """,
+            (latest_date,),
+        )
         rows = cursor.fetchall()
+        aqi_map = _load_aqi_map(cursor, latest_date)
         cursor.close()
         conn.close()
-        return [_row_to_realtime(r) for r in rows]
+
+        data = []
+        for row in rows:
+            if row['city'] in sparse_cities:
+                continue
+            if not _row_is_valid_snapshot(row):
+                continue
+            item = _attach_aqi(enrich_history_row(row), aqi_map)
+            item['snapshot_date'] = str(latest_date)
+            data.append(item)
+
+        return data
     except Exception as e:
         print(f'[Realtime] 历史数据读取失败: {e}')
         return [] if city is None else None
+
+
+def _history_snapshot_meta(data: list) -> dict:
+    snapshot_date = data[0].get('snapshot_date') if data else None
+    return {
+        'snapshot_date': snapshot_date,
+        'overlap_scope': len(OVERLAP_CITIES),
+        'sparse_threshold_days': WEATHER_SPARSE_DAY_THRESHOLD,
+    }
+
 
 def fetch_city_realtime(city, location_id):
     """从和风天气获取单个城市实时天气"""
@@ -150,6 +221,7 @@ def fetch_city_realtime(city, location_id):
             'wind_speed': float(now.get('windSpeed', 0)),
             'weather_text': now.get('text', ''),
             'weather_icon': now.get('icon', ''),
+            'source': 'qweather',
         }
     except Exception as e:
         print(f'[Realtime] {city} 请求异常: {e}')
@@ -200,11 +272,13 @@ def refresh_all_cities():
 def debug_api():
     """调试：直接返回和风天气API原始响应"""
     if not QWEATHER_ENABLED:
+        sample = fetch_history_snapshot('北京')
         return jsonify({
             'status': 'success',
             'qweather_enabled': False,
-            'message': '和风天气 API 已关闭，当前使用 weather_data 历史快照',
-            'sample': fetch_history_snapshot('北京'),
+            'message': '和风天气 API 已关闭，当前使用 weather_data 全局最新日快照',
+            'meta': _history_snapshot_meta(fetch_history_snapshot() or []),
+            'sample': sample,
         })
     try:
         city = '北京'
@@ -221,11 +295,13 @@ def get_realtime_all():
     try:
         if not QWEATHER_ENABLED:
             data = fetch_history_snapshot()
+            meta = _history_snapshot_meta(data)
             return jsonify({
                 'status': 'success',
                 'data': data,
                 'count': len(data),
                 'source': 'history',
+                'snapshot_date': meta.get('snapshot_date'),
                 'server_time': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
             })
 
@@ -241,7 +317,6 @@ def get_realtime_all():
         data = cursor.fetchall()
         cursor.close()
         conn.close()
-        # 如果表是空的，触发一次立即刷新
         if not data:
             refresh_all_cities()
             conn = get_db()
@@ -252,6 +327,7 @@ def get_realtime_all():
             conn.close()
         return jsonify({'status': 'success', 'data': data,
                         'count': len(data),
+                        'source': 'qweather',
                         'server_time': datetime.now().strftime('%Y-%m-%d %H:%M:%S')})
     except Exception as e:
         return jsonify({'status': 'error', 'message': str(e)}), 500
@@ -261,10 +337,12 @@ def manual_refresh():
     """手动触发刷新"""
     if not QWEATHER_ENABLED:
         data = fetch_history_snapshot()
+        meta = _history_snapshot_meta(data)
         return jsonify({
             'status': 'success',
-            'message': f'和风 API 已关闭，已返回 {len(data)} 个城市历史快照',
+            'message': f'和风 API 已关闭，已返回 {len(data)} 个城市历史快照（{meta.get("snapshot_date")}）',
             'source': 'history',
+            'snapshot_date': meta.get('snapshot_date'),
             'time': datetime.now().strftime('%H:%M:%S'),
         })
     try:
@@ -279,7 +357,7 @@ def get_city_realtime(city):
     if not QWEATHER_ENABLED:
         d = fetch_history_snapshot(city)
         if not d:
-            return jsonify({'status': 'error', 'message': '未找到该城市历史数据'}), 404
+            return jsonify({'status': 'error', 'message': '未找到该城市在最新日的有效历史数据'}), 404
         return jsonify({'status': 'success', 'data': d, 'source': 'history'})
 
     loc_id = CITY_LOCATION.get(city)
@@ -288,4 +366,4 @@ def get_city_realtime(city):
     d = fetch_city_realtime(city, loc_id)
     if not d:
         return jsonify({'status': 'error', 'message': 'API请求失败'}), 500
-    return jsonify({'status': 'success', 'data': d})
+    return jsonify({'status': 'success', 'data': d, 'source': 'qweather'})

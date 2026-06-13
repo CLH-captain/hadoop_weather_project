@@ -340,7 +340,7 @@ onUnmounted(() => disposeAll())
 .back { color: #06b6d4; text-decoration: none; font-weight: 600; font-size: .9rem }
 .nav h2 { font-size: 1.1rem; font-weight: 700 }
 .nav-right { display: flex; gap: .5rem }
-.sel { padding: .4rem .8rem; background: rgba(15,23,42,0.9); border: 1px solid rgba(6,182,212,0.3); border-radius: .4rem; color: #e2e8f0; font-size: .85rem; outline: none }
+.sel { padding: .4rem .8rem; background: var(--form-bg, rgba(30,50,78,0.82)); border: 1px solid rgba(6,182,212,0.28); border-radius: .4rem; color: #e2e8f0; font-size: .85rem; outline: none }
 .stats-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: .75rem; padding: 1rem 1rem 0 }
 .stat-card { background: rgba(15,23,42,0.8); border: 1px solid rgba(6,182,212,0.15); border-radius: .6rem; padding: .75rem; text-align: center }
 .stat-val { font-size: 1.25rem; font-weight: 700 }

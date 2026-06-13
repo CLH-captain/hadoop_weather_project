@@ -5,8 +5,8 @@
       <div class="top-left">
         <span class="logo-icon">⛅</span>
         <div>
-          <h1 class="sys-title">智能气象分析系统</h1>
-          <p class="sys-sub">Intelligent Meteorological Analysis System</p>
+          <h1 class="sys-title">江海一鉴·气象智能分析平台</h1>
+          <p class="sys-sub">Jianghai Yijian · Meteorological Intelligence Platform</p>
         </div>
       </div>
       <div class="top-center">
@@ -42,13 +42,19 @@
           </div>
         </div>
         <div class="panel">
-          <div class="panel-hd"><span class="dot g"></span>城市实况</div>
+          <div class="panel-hd city-panel-hd">
+            <span style="display: flex; align-items: center; gap: 0.5em;">
+              <span class="dot g"></span>城市实况
+            </span>
+    
+            <span class="city-hd-aqi">AQI</span>
+          </div>
           <div class="city-list">
             <div class="city-row" v-for="c in realtimeWeather" :key="c.city" @click="selectedCity=c" style="cursor:pointer">
               <span class="c-name">{{ c.city }}</span>
               <span class="c-wx">{{ c.weather }}</span>
               <span class="c-temp">{{ c.temp }}°</span>
-              <span class="c-aqi" :class="aqiCls(c.aqi)">{{ c.aqi || '-' }}</span>
+              <span class="c-aqi" :class="aqiCls(c.aqi)" :title="c.aqi ? `空气质量 ${c.air_quality || ''}` : '当日暂无空气质量数据'">{{ c.aqi ?? '-' }}</span>
             </div>
           </div>
         </div>
@@ -102,27 +108,32 @@
             </div>
           </div>
         </transition>
-        <div class="panel">
-          <div class="panel-hd"><span class="dot y"></span>系统状态</div>
-          <div class="st-list">
-            <div class="st-row" v-for="s in sysStatus" :key="s.name">
-              <span class="st-dot" :class="s.ok?'on':'off'"></span>
-              <span>{{ s.name }}</span>
-              <span :class="s.ok?'ok':'ng'">{{ s.ok?'正常':'离线' }}</span>
-            </div>
-          </div>
-        </div>
         <div class="panel rank-panel">
           <div class="panel-hd panel-hd-split">
-            <span><span class="dot p"></span>历史月度城市排名</span>
+            <span>
+              <span class="dot p"></span>
+              <span style="margin-left:0.5em;">历史月度城市排名</span>
+            </span>
+   
             <router-link to="/city-rank" class="rank-link">全页查看</router-link>
           </div>
           <div class="rank-toolbar">
-            <select v-model="rankMonth" @change="fetchCustomRank" class="rank-month">
-              <option v-for="m in availableMonths" :key="m" :value="m">{{ m }}</option>
+            <MonthSelect
+              v-model="rankMonth"
+              compact
+              :max-year="maxPickerYear"
+              @change="fetchCustomRank"
+            />
+            <select
+              v-model="rankCategory"
+              @change="onRankCategoryChange"
+              class="rank-select rank-cat"
+              :style="rankCategoryStyle"
+            >
+              <option v-for="g in rankMetricGroups" :key="g.label" :value="g.label">{{ g.label }}</option>
             </select>
-            <select v-model="rankMetric" @change="fetchCustomRank" class="rank-metric">
-              <option v-for="m in rankMetrics" :key="m.value" :value="m.value">{{ m.label }}</option>
+            <select v-model="rankMetric" @change="fetchCustomRank" class="rank-select rank-metric" :title="rankMetricLabel">
+              <option v-for="m in rankCategoryMetrics" :key="m.value" :value="m.value">{{ m.label }}</option>
             </select>
           </div>
           <div class="rank-meta">
@@ -165,7 +176,7 @@
           <div class="map-panel">
             <div class="panel-hd">
               <span class="dot c"></span>全国实时热力地图
-              <span class="map-hint">点击城市查看详情</span>
+              <span class="map-hint">滚轮缩放 · 拖拽平移 · 点击城市查看详情</span>
               <router-link to="/realtime" class="map-link" style="color:#10b981">🔴 实时大屏</router-link>
             </div>
             <!-- 图层切换按钮 -->
@@ -218,6 +229,16 @@
       </section>
 
       <aside class="col-right">
+        <div class="panel">
+          <div class="panel-hd"><span class="dot y"></span>系统状态</div>
+          <div class="st-list">
+            <div class="st-row" v-for="s in sysStatus" :key="s.name">
+              <span class="st-dot" :class="s.ok?'on':'off'"></span>
+              <span>{{ s.name }}</span>
+              <span :class="s.ok?'ok':'ng'">{{ s.ok?'正常':'离线' }}</span>
+            </div>
+          </div>
+        </div>
         <!-- 快速历史查询 -->
         <div class="panel qh-panel">
           <div class="panel-hd"><span class="dot c"></span>快速历史查询</div>
@@ -228,22 +249,25 @@
             <button :class="{active:qhType==='weather'}" @click="qhType='weather'">🌤 天气</button>
             <button :class="{active:qhType==='air'}" @click="qhType='air'">💨 空气</button>
           </div>
-          <div class="qh-date-row">
-            <select v-model="qhStartMonth" @change="syncQhDates" class="qh-sel-month">
-              <option v-for="m in availableMonths" :key="'s'+m" :value="m">起 {{ m }}</option>
-            </select>
-            <span class="qh-to">至</span>
-            <select v-model="qhEndMonth" @change="syncQhDates" class="qh-sel-month">
-              <option v-for="m in availableMonths" :key="'e'+m" :value="m">止 {{ m }}</option>
-            </select>
-          </div>
-          <div class="qh-date-row qh-date-fine">
-            <input type="date" v-model="qhStart" class="qh-inp" :min="dateBounds.min" :max="dateBounds.max">
-            <span class="qh-to">至</span>
-            <input type="date" v-model="qhEnd" class="qh-inp" :min="dateBounds.min" :max="dateBounds.max">
-          </div>
-          <div class="qh-ranges">
-            <button v-for="r in qhRanges" :key="r.label" @click="setQhRange(r)" class="qhr-btn">{{ r.label }}</button>
+          <div class="qh-month-block">
+            <div class="qh-month-line">
+              <span class="qh-date-lbl">起</span>
+              <MonthSelect
+                v-model="qhStartMonth"
+                compact
+                :max-year="maxPickerYear"
+                @change="syncQhDatesFromMonth"
+              />
+            </div>
+            <div class="qh-month-line">
+              <span class="qh-date-lbl">止</span>
+              <MonthSelect
+                v-model="qhEndMonth"
+                compact
+                :max-year="maxPickerYear"
+                @change="syncQhDatesFromMonth"
+              />
+            </div>
           </div>
           <button @click="goQhQuery" class="qh-go">🔍 前往查询</button>
         </div>
@@ -273,50 +297,20 @@
             </div>
           </div>
         </div>
-        <!-- 预警提醒面板 -->
-        <div class="panel">
-          <div class="panel-hd"><span class="dot r pulse"></span>预警提醒</div>
-          <div class="warn-list">
-            <div v-for="w in warnings" :key="w.id" class="warn-row" :class="w.lv">
-              <span class="warn-lv">{{ w.lvt }}</span>
-              <div class="warn-body">
-                <div class="warn-city">
-                  <span>📍 {{ w.city }}</span>
-                  <span class="warn-type">{{ w.type }}</span>
-                </div>
-                <span class="warn-msg">{{ w.msg }}</span>
-                <span class="warn-detail">{{ w.detail }}</span>
-              </div>
-              <span class="warn-dt">{{ w.date }}</span>
-            </div>
-            <div v-if="!warnings.length" class="no-warn">✅ 当前无预警</div>
-          </div>
-        </div>
         <div class="panel">
           <div class="panel-hd"><span class="dot c"></span>天气分布</div>
           <div class="qs-list">
-            <div class="qs-row" v-for="q in quickStats" :key="q.label">
+            <div class="qs-row" v-for="q in quickStats" :key="q.key || q.label">
               <span class="qs-icon">{{ q.icon }}</span>
               <span class="qs-lbl">{{ q.label }}</span>
               <div class="qs-bar-wrap"><div class="qs-bar" :style="{width:q.pct+'%',background:q.color}"></div></div>
               <span class="qs-val">{{ q.value }}</span>
             </div>
+            <div v-if="!quickStats.length" class="qs-empty">暂无分布数据</div>
           </div>
         </div>
       </aside>
     </main>
-
-    <!-- 预警弹幕 -->
-    <div v-if="warnings.length > 0" class="warning-ticker">
-      <div class="warning-ticker-content">
-        <div v-for="(w, i) in warnings" :key="i" class="warning-ticker-item" :class="w.lv">
-          <span class="warning-ticker-icon">⚠️</span>
-          <span class="warning-ticker-text">
-            <strong>【{{ w.lvt }}预警】</strong> {{ w.city }} {{ w.type }} | {{ w.msg }} | {{ w.date }}
-          </span>
-        </div>
-      </div>
-    </div>
 
     <footer class="bottom-bar">
       <div class="ticker-wrap">
@@ -334,6 +328,12 @@ import { useRouter } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import axios from 'axios'
 import * as echarts from 'echarts'
+import { CITY_COORDS } from '../constants/cityCoords'
+import MonthSelect from '../components/MonthSelect.vue'
+import { useMonthCatalog } from '../composables/useMonthCatalog'
+import { RANK_METRIC_GROUPS, RANK_CATEGORY_THEME } from '../constants/rankMetrics'
+
+const { catalog, load: loadMonthCatalog } = useMonthCatalog()
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -350,13 +350,11 @@ const currentDate = ref('')
 const realtimeWeather = ref([])
 const realtimeAllCities = ref([])
 const selectedCity = ref(null)
-const warnings = ref([])
-
 const overview = ref([
-  { label: '气象记录', value: '加载中...', color: '#06b6d4' },
-  { label: '空气记录', value: '加载中...', color: '#10b981' },
-  { label: '覆盖城市', value: '...', color: '#f59e0b' },
-  { label: '数据跨度', value: '...', color: '#8b5cf6' }
+  { label: '气象数据记录', value: '加载中...', color: '#06b6d4' },
+  { label: '空气质量记录', value: '加载中...', color: '#10b981' },
+  { label: '覆盖城市', value: '加载中...', color: '#f59e0b' },
+  { label: '数据跨度', value: '加载中...', color: '#8b5cf6' }
 ])
 const sysStats = ref([
   { label: '覆盖城市', value: '...' },
@@ -368,22 +366,17 @@ const sysStatus = ref([
   { name: 'MySQL数据库', ok: true },
   { name: 'Ollama AI', ok: false }
 ])
-const quickStats = ref([
-  { icon: '☀️', label: '晴/多云', pct: 0, value: '-', color: '#f59e0b' },
-  { icon: '🌧️', label: '雨天', pct: 0, value: '-', color: '#06b6d4' },
-  { icon: '🌫️', label: '阴天', pct: 0, value: '-', color: '#94a3b8' },
-  { icon: '❄️', label: '雪/雾', pct: 0, value: '-', color: '#a5f3fc' }
-])
+const quickStats = ref([])
 const modules = [
   { name: '大数据分析', path: '/bigdata', icon: '📡', desc: 'Hive+Spark 分析结果可视化', count: '9张图表', color: '#f59e0b' },
   { name: '天气分析', path: '/weather', icon: '🌤️', desc: '温度·降水·湿度·风向分析', count: '6张图表', color: '#06b6d4' },
   { name: '空气质量', path: '/air-quality', icon: '💨', desc: 'AQI·PM2.5·PM10·污染物', count: '5张图表', color: '#10b981' },
   { name: '行业指数', path: '/industry', icon: '📊', desc: '农业·航空·灾害风险指数', count: '4张图表', color: '#f59e0b' },
   { name: '天气预报', path: '/prediction', icon: '🤖', desc: '7天预报·温度走势分析', count: '3张图表', color: '#8b5cf6' },
-  { name: '预警中心', path: '/warnings', icon: '⚠️', desc: 'Spark极端事件·历史预警', count: '实时', color: '#ef4444' },
-  { name: 'AI智能问答', path: '/ai-chat', icon: '💬', desc: 'Ollama驱动·气象智能分析', count: '在线', color: '#ec4899' },
+  { name: '预警中心', path: '/warnings', icon: '⚠️', desc: '多源历史预警·Spark支撑', count: '实时', color: '#ef4444' },
+  { name: 'AI智能问答', path: '/ai-chat', icon: '💬', desc: 'Ollama驱动·江海一鉴智能助手', count: '在线', color: '#ec4899' },
   { name: '历史数据查询', path: '/query', icon: '🔍', desc: '任意城市·任意时间段查询', count: '5年数据', color: '#06b6d4' },
-  { name: '全国气象地图', path: '/map', icon: '🗺️', desc: '点击城市查看实况与历史', count: '30城市', color: '#10b981' }
+  { name: '全国气象地图', path: '/map', icon: '🗺️', desc: '点击城市查看实况与历史', count: '38城市', color: '#10b981' }
 ]
 
 // 热力地图配置
@@ -405,16 +398,34 @@ const switchMapLayer = (key) => {
   }
 }
 
-const tickerItems = ref([
-  '📡 系统运行正常，数据实时更新中',
-  '🌡️ 覆盖全国30个主要城市气象数据',
-  '📊 5年历史数据（2021-2026）深度分析',
-  '🗺️ 全国气象地图上线，点击城市查看实况',
-  '🔍 历史查询功能：任意城市·任意时段',
-  '🤖 AI气象分析引擎已就绪',
-  '⚡ 18+张专业可视化图表',
-  '🌍 智能气象分析系统 v2.0'
-])
+const overviewData = ref(null)
+const snapshotDateRef = ref('')
+const tickerItems = ref(['🌊 江海一鉴·气象智能分析平台 · 数据加载中...'])
+
+const buildTickerItems = () => {
+  const d = overviewData.value || {}
+
+  return [
+    '🌊 江海一鉴·气象智能分析平台 · 全国气象大数据可视化分析与预测',
+    '📅 城市实况：和风天气 API 实时数据',
+    '🌡️ 覆盖全国 42 城气象+空气质量数据',
+    '📊 10 年历史数据（2016–2026）深度分析',
+    '🗺️ 全国热力地图 · 点击城市查看详情与历史',
+    '🔍 历史查询：任意城市 · 任意时段',
+    d.weather_count
+      ? `💾 可视化库 ${Number(d.weather_count).toLocaleString()} 条气象记录`
+      : null,
+    d.air_count
+      ? `💨 空气质量 ${Number(d.air_count).toLocaleString()} 条记录`
+      : null,
+    '🤖 江海一鉴 AI 助手 · Ollama 本地大模型',
+    '⚡ Hive + Spark 大数据分析 · 专业图表+行业分析',
+  ].filter(Boolean)
+}
+
+const updateTicker = () => {
+  tickerItems.value = buildTickerItems()
+}
 
 const aqiCls = (aqi) => {
   if (!aqi) return 'aqi-na'
@@ -432,71 +443,25 @@ const updateTime = () => {
 
 const formatWan = (n) => {
   const num = Number(n) || 0
-  if (num >= 10000) return Math.round(num / 10000) + '万+'
+  if (num >= 10000) return Math.ceil(num / 10000) + '万+'
   return num.toLocaleString()
 }
 
 const fetchData = async () => {
   try {
-    const [rtRes, warnRes, ovRes, typeRes] = await Promise.all([
+    const [rtRes, ovRes, typeRes] = await Promise.all([
       axios.get('/api/realtime/now'),
-      axios.get('/api/data/warnings'),
       axios.get('/api/data/overview'),
       axios.get('/api/data/weather/type-summary').catch(() => ({ data: { status: 'error' } }))
     ])
     if (rtRes.data.status === 'success') {
-      const rt = rtRes.data.data
-      realtimeWeather.value = rt.slice(0, 8).map(d => ({
-        city: d.city,
-        weather: d.weather_text,
-        temp: d.temp,
-        humidity: d.humidity,
-        aqi: null  // 实时AQI暂用历史均值
-      }))
-      lastUpdate.value = rtRes.data.server_time
-    }
-    if (warnRes.data.status === 'success') {
-      // 预警类型和等级的映射
-      const warningLevels = [
-        { level: 'lv-blue', name: '蓝色', color: '#06b6d4' },
-        { level: 'lv-yellow', name: '黄色', color: '#f59e0b' },
-        { level: 'lv-orange', name: '橙色', color: '#f97316' },
-        { level: 'lv-red', name: '红色', color: '#ef4444' }
-      ]
-      
-      warnings.value = warnRes.data.data.slice(0, 8).map((w, i) => {
-        // 根据天气类型和强度分配预警等级
-        let level = warningLevels[0]
-        let type = '其他'
-        
-        if (w.day_weather) {
-          if (w.day_weather.includes('暴雨')) { level = warningLevels[3]; type = '暴雨' }
-          else if (w.day_weather.includes('暴雪')) { level = warningLevels[3]; type = '暴雪' }
-          else if (w.day_weather.includes('高温')) { level = warningLevels[2]; type = '高温' }
-          else if (w.day_weather.includes('大风')) { level = warningLevels[2]; type = '大风' }
-          else if (w.day_weather.includes('雷电')) { level = warningLevels[2]; type = '雷电' }
-          else if (w.day_weather.includes('冰雹')) { level = warningLevels[2]; type = '冰雹' }
-          else if (w.day_weather.includes('寒潮')) { level = warningLevels[2]; type = '寒潮' }
-          else if (w.day_weather.includes('雾')) { level = warningLevels[1]; type = '雾霾' }
-          else if (w.day_weather.includes('雨')) { level = warningLevels[1]; type = '降雨' }
-          else if (w.day_weather.includes('风')) { level = warningLevels[1]; type = '大风' }
-        }
-        
-        return {
-          id: i,
-          city: w.city,
-          type: type,
-          msg: `${w.day_weather} 最高${w.max_temp}°C 最低${w.min_temp}°C`,
-          detail: `${w.day_weather}天气，气温在${w.min_temp}°C至${w.max_temp}°C之间，请注意防范。`,
-          date: (w.date || '').slice(0, 10),
-          lv: level.level,
-          lvt: level.name,
-          color: level.color
-        }
-      })
+      snapshotDateRef.value = rtRes.data.snapshot_date || ''
+      applyRealtimeData(rtRes.data.data, rtRes.data.snapshot_date, rtRes.data.server_time)
+      updateTicker()
     }
     if (ovRes.data.status === 'success') {
       const d = ovRes.data.data
+      overviewData.value = d
       overview.value[0].value = Number(d.weather_count).toLocaleString()
       overview.value[1].value = Number(d.air_count).toLocaleString()
       overview.value[2].value = d.city_count + '个'
@@ -508,11 +473,19 @@ const fetchData = async () => {
       if (d.date_to) rankMonth.value = String(d.date_to).slice(0, 7)
       if (d.date_from) dateBounds.value.min = String(d.date_from).slice(0, 10)
       if (d.date_to) dateBounds.value.max = String(d.date_to).slice(0, 10)
+      updateTicker()
     }
-    if (typeRes.data.status === 'success' && typeRes.data.data?.length) {
-      quickStats.value = typeRes.data.data.map(t => ({
-        icon: t.icon, label: t.label, pct: t.pct, value: t.value, color: t.color
-      }))
+    if (typeRes.data.status === 'success') {
+      quickStats.value = (typeRes.data.data || [])
+        .filter(t => (t.count ?? 0) > 0 && (t.pct ?? 0) > 0)
+        .map(t => ({
+          key: t.key,
+          icon: t.icon,
+          label: t.label,
+          pct: t.pct,
+          value: t.value,
+          color: t.color,
+        }))
     }
   } catch (e) { console.error(e) }
 }
@@ -583,17 +556,21 @@ const initParticles = () => {
   draw()
 }
 
-const CITY_COORDS = {
-  '上海':[121.47,31.23],'北京':[116.40,39.90],'广州':[113.26,23.13],
-  '深圳':[114.06,22.55],'成都':[104.07,30.67],'武汉':[114.30,30.60],
-  '西安':[108.95,34.27],'南京':[118.78,32.07],'杭州':[120.15,30.28],
-  '长沙':[112.94,28.23],'郑州':[113.65,34.76],'重庆':[106.55,29.57],
-  '沈阳':[123.43,41.80],'哈尔滨':[126.53,45.80],'长春':[125.32,43.82],
-  '天津':[117.20,39.12],'石家庄':[114.52,38.05],'太原':[112.55,37.87],
-  '合肥':[117.27,31.86],'南昌':[115.89,28.68],'福州':[119.30,26.08],
-  '济南':[117.00,36.68],'青岛':[120.33,36.07],'昆明':[102.83,25.05],
-  '贵阳':[106.63,26.65],'南宁':[108.37,22.82],'海口':[110.20,20.05],
-  '兰州':[103.73,36.03],'西宁':[101.78,36.62],'乌鲁木齐':[87.62,43.82]
+const applyRealtimeData = (rows, snapshotDate, serverTime) => {
+  const rt = (rows || []).map(d => ({
+    ...d,
+    weather: d.weather_text || d.weather || '-',
+    aqi: d.aqi ?? null,
+  }))
+  realtimeAllCities.value = rt
+  realtimeWeather.value = rt
+  if (snapshotDate) {
+    snapshotDateRef.value = snapshotDate
+    lastUpdate.value = `${snapshotDate} 快照`
+  } else if (serverTime) {
+    lastUpdate.value = serverTime
+  }
+  updateTicker()
 }
 
 const initInlineMap = async () => {
@@ -608,6 +585,7 @@ const initInlineMap = async () => {
     const res = await axios.get('/api/realtime/now')
     if(res.data.status !== 'success') return
     const data = res.data.data
+    applyRealtimeData(data, res.data.snapshot_date, res.data.server_time)
     if(!inlineMapEl.value) return
     inlineMapInstance = echarts.init(inlineMapEl.value)
     
@@ -641,29 +619,32 @@ const initInlineMap = async () => {
         return {name:d.city, value:[...coord, val], itemStyle:{color}, cityData:d}
       }).filter(Boolean)
       
-      inlineMapInstance.setOption({
-        backgroundColor:'transparent',
-        geo:{
-          map:'china', roam:false, zoom:1.2, center:[104,35],
-          label:{show:false},
-          itemStyle:{areaColor:'rgba(6,182,212,0.05)',borderColor:'rgba(6,182,212,0.2)',borderWidth:0.6},
-          emphasis:{itemStyle:{areaColor:'rgba(6,182,212,0.1)'},label:{show:false}}
-        },
-        series:[{
-          type:'effectScatter', coordinateSystem:'geo', data:scatter,
-          symbolSize:(val)=>Math.max(12,Math.min(28,(val[2]||50)/2)),
-          rippleEffect:{brushType:'fill',scale:3,period:3},
-          label:{show:true,formatter:'{b}',position:'right',color:'#64748b',fontSize:8},
-          emphasis:{label:{color:'#06b6d4',fontWeight:700,fontSize:9}}
-        }]
-      })
+      const seriesOpt = {
+        type:'effectScatter', coordinateSystem:'geo', data:scatter,
+        symbolSize:(val)=>Math.max(12,Math.min(28,(val[2]||50)/2)),
+        rippleEffect:{brushType:'fill',scale:3,period:3},
+        label:{show:true,formatter:'{b}',position:'right',color:'#64748b',fontSize:8},
+        emphasis:{label:{color:'#06b6d4',fontWeight:700,fontSize:9}}
+      }
+      if (!inlineMapInstance._geoReady) {
+        inlineMapInstance.setOption({
+          backgroundColor:'transparent',
+          geo:{
+            map:'china', roam:true, zoom:1.2, center:[104,35],
+            scaleLimit:{min:0.6, max:5},
+            label:{show:false},
+            itemStyle:{areaColor:'rgba(6,182,212,0.05)',borderColor:'rgba(6,182,212,0.2)',borderWidth:0.6},
+            emphasis:{itemStyle:{areaColor:'rgba(6,182,212,0.1)'},label:{show:false}}
+          },
+          series:[seriesOpt]
+        })
+        inlineMapInstance._geoReady = true
+      } else {
+        inlineMapInstance.setOption({ series:[seriesOpt] })
+      }
     }
     
     updateHeatMap()
-    // 保存实时数据
-    realtimeAllCities.value = data
-    // 同时更新 realtimeWeather 用于左列城市实况
-    realtimeWeather.value = data.slice(0, 10)
     inlineMapInstance.on('click', (p)=> {
       if(p.seriesType !== 'effectScatter') return
       mapCity.value = p.data
@@ -693,15 +674,18 @@ const qhType = ref('weather')
 const qhStart = ref('2024-01-01')
 const qhEnd = ref('2024-12-31')
 const qhCities = ref([])
-const qhRanges = [
-  {label:'近1月',days:30},{label:'近3月',days:90},
-  {label:'近半年',days:180},{label:'近1年',days:365},{label:'近3年',days:1095}
-]
 const rankMonth = ref('2026-03')
-const availableMonths = ref([])
+const availableMonths = computed(() => catalog.value?.all || [])
+const maxPickerYear = computed(() => {
+  const dataMax = availableMonths.value.length
+    ? Math.max(...availableMonths.value.map(m => parseInt(m.slice(0, 4), 10)))
+    : 0
+  return Math.max(new Date().getFullYear() + 2, dataMax)
+})
 const dateBounds = ref({ min: '', max: '' })
 const qhStartMonth = ref('')
 const qhEndMonth = ref('')
+const rankCategory = ref(RANK_METRIC_GROUPS[0].label)
 const rankMetric = ref('aqi')
 const rankLoading = ref(false)
 const customRank = ref([])
@@ -709,14 +693,39 @@ const fcCity = ref('上海')
 const fcCities = ref([])
 const fcDays = ref([])
 const fcLoading = ref(false)
-const rankMetrics = [
-  { value: 'aqi', label: '空气质量 · AQI' },
-  { value: 'pm25', label: '空气质量 · PM2.5' },
-  { value: 'pm10', label: '空气质量 · PM10' },
-  { value: 'precipitation', label: '天气 · 降雨量' },
-  { value: 'humidity', label: '天气 · 湿度' },
-  { value: 'max_temp', label: '天气 · 最高温' }
-]
+const rankMetricGroups = RANK_METRIC_GROUPS
+const rankCategoryMetrics = computed(() => {
+  const g = rankMetricGroups.find(item => item.label === rankCategory.value)
+  return g?.metrics ?? []
+})
+const rankCategoryStyle = computed(() => {
+  const theme = RANK_CATEGORY_THEME[rankCategory.value] || {}
+  return {
+    borderColor: theme.border || 'rgba(125,211,252,0.22)',
+    backgroundColor: theme.bg || 'rgba(30,50,78,0.82)',
+    color: theme.accent || '#e2e8f0',
+  }
+})
+const rankMetricLabel = computed(() => {
+  for (const g of rankMetricGroups) {
+    const hit = g.metrics.find(m => m.value === rankMetric.value)
+    if (hit) return `${g.label} · ${hit.label}`
+  }
+  return ''
+})
+const syncRankCategoryByMetric = () => {
+  for (const g of rankMetricGroups) {
+    if (g.metrics.some(m => m.value === rankMetric.value)) {
+      rankCategory.value = g.label
+      return
+    }
+  }
+}
+const onRankCategoryChange = () => {
+  const first = rankCategoryMetrics.value[0]
+  if (first) rankMetric.value = first.value
+  fetchCustomRank()
+}
 
 // 根据指标类型和数值返回渐变颜色
 function getRankBarStyle(metric, value) {
@@ -775,7 +784,10 @@ function getRankBarStyle(metric, value) {
 }
 
 const rankMeta = ref({ metricLabel: 'AQI月均值', unit: '', month: '2026-03' })
-const formatRankValue = (value) => Number(value || 0).toFixed(rankMetric.value === 'aqi' ? 0 : 1)
+const formatRankValue = (value) => {
+  const d = rankMetric.value === 'aqi' ? 0 : rankMetric.value === 'co' ? 2 : 1
+  return Number(value || 0).toFixed(d)
+}
 const rankBarWidth = (value) => {
   if (!customRank.value.length) return 0
   const nums = customRank.value.map(item => Number(item.metric_value || 0))
@@ -804,25 +816,12 @@ const fetchCustomRank = async () => {
     rankLoading.value = false
   }
 }
-const setQhRange = (r) => {
-  const end = dateBounds.value.max ? new Date(dateBounds.value.max) : new Date()
-  const start = new Date(end)
-  start.setDate(start.getDate() - r.days)
-  if (dateBounds.value.min && start < new Date(dateBounds.value.min)) {
-    start.setTime(new Date(dateBounds.value.min).getTime())
-  }
-  qhEnd.value = end.toISOString().slice(0, 10)
-  qhStart.value = start.toISOString().slice(0, 10)
-  qhStartMonth.value = qhStart.value.slice(0, 7)
-  qhEndMonth.value = qhEnd.value.slice(0, 7)
-}
-
 const monthLastDay = (ym) => {
   const [y, m] = ym.split('-').map(Number)
   return new Date(y, m, 0).getDate()
 }
 
-const syncQhDates = () => {
+const syncQhDatesFromMonth = () => {
   if (qhStartMonth.value) qhStart.value = `${qhStartMonth.value}-01`
   if (qhEndMonth.value) {
     const last = monthLastDay(qhEndMonth.value)
@@ -831,18 +830,13 @@ const syncQhDates = () => {
 }
 
 const loadAvailableMonths = async () => {
-  try {
-    const res = await axios.get('/api/data/available-months')
-    if (res.data.status === 'success' && res.data.data?.length) {
-      availableMonths.value = res.data.data
-      if (!availableMonths.value.includes(rankMonth.value)) {
-        rankMonth.value = availableMonths.value[0]
-      }
-      qhEndMonth.value = availableMonths.value[0]
-      qhStartMonth.value = availableMonths.value[Math.min(11, availableMonths.value.length - 1)] || availableMonths.value[0]
-      syncQhDates()
-    }
-  } catch (e) { console.error(e) }
+  await loadMonthCatalog()
+  const months = availableMonths.value
+  if (!months.length) return
+  if (!months.includes(rankMonth.value)) rankMonth.value = months[0]
+  qhEndMonth.value = months[0]
+  qhStartMonth.value = months[Math.min(11, months.length - 1)] || months[0]
+  syncQhDatesFromMonth()
 }
 
 const goQhQuery = () => {
@@ -928,7 +922,8 @@ onMounted(async () => {
       loadForecastPanel()
     }
   }).catch(()=>{})
-  loadAvailableMonths()
+  await loadAvailableMonths()
+  syncRankCategoryByMetric()
   fetchCustomRank()
   // 每60秒自动刷新实况数据
   refreshTimer = setInterval(fetchData, 60000)
@@ -951,9 +946,8 @@ onUnmounted(() => {
 /* 顶部 */
 .top-bar{position:relative;z-index:10;display:flex;align-items:center;justify-content:space-between;padding:0 1.5rem;height:70px;background:linear-gradient(180deg,rgba(9,20,35,0.88),rgba(9,20,35,0.56));border-bottom:1px solid rgba(125,211,252,0.16);box-shadow:0 0 24px rgba(56,189,248,0.08)}
 .top-left{display:flex;align-items:center;gap:.75rem}
-.logo-icon{font-size:2rem;animation:spin 20s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-.sys-title{font-size:1.4rem;font-weight:700;background:linear-gradient(135deg,#06b6d4,#8b5cf6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;letter-spacing:.05em}
+.logo-icon{font-size:2rem}
+.sys-title{font-size:1.15rem;font-weight:700;background:linear-gradient(135deg,#06b6d4,#8b5cf6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;letter-spacing:.03em;white-space:nowrap}
 .sys-sub{font-size:.65rem;color:#475569;letter-spacing:.1em}
 .top-center{text-align:center}
 .center-time{font-size:1.6rem;font-weight:700;color:#06b6d4;font-variant-numeric:tabular-nums;text-shadow:0 0 20px rgba(6,182,212,0.5)}
@@ -974,7 +968,12 @@ onUnmounted(() => {
 
 /* 主体 */
 .main-grid{flex:1;display:grid;grid-template-columns:260px 1fr 280px;gap:0;overflow:hidden;position:relative;z-index:5;min-height:0}
-.col-left,.col-right{display:flex;flex-direction:column;gap:.75rem;padding:.75rem;overflow-y:auto;background:rgba(10,22,36,0.34)}
+.col-left,.col-right{display:flex;flex-direction:column;gap:.75rem;padding:.75rem;min-height:0;overflow-y:auto;overflow-x:hidden;background:rgba(10,22,36,0.34);scrollbar-width:thin;scrollbar-color:rgba(6,182,212,0.4) rgba(255,255,255,0.04)}
+.col-left::-webkit-scrollbar,.col-right::-webkit-scrollbar{width:5px}
+.col-left::-webkit-scrollbar-thumb,.col-right::-webkit-scrollbar-thumb{background:rgba(6,182,212,0.35);border-radius:3px}
+.col-left::-webkit-scrollbar-thumb:hover,.col-right::-webkit-scrollbar-thumb:hover{background:rgba(6,182,212,0.5)}
+.col-left::-webkit-scrollbar-track,.col-right::-webkit-scrollbar-track{background:rgba(255,255,255,0.04);border-radius:3px}
+.col-left .panel,.col-right .panel{flex-shrink:0}
 /* 面板 */
 .panel{background:linear-gradient(180deg,rgba(19,33,53,0.74),rgba(10,18,31,0.64));border:1px solid rgba(125,211,252,0.12);border-radius:.75rem;padding:.75rem;backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 rgba(255,255,255,0.03)}
 .map-panel{display:flex;flex-direction:column;min-height:0;padding:.75rem;background:linear-gradient(180deg,rgba(19,33,53,0.74),rgba(10,18,31,0.64));border:1px solid rgba(125,211,252,0.12);border-radius:.75rem;backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 rgba(255,255,255,0.03)}
@@ -1007,17 +1006,6 @@ onUnmounted(() => {
 .city-detail-actions button{flex:1;padding:.4rem;background:rgba(6,182,212,0.1);border:1px solid rgba(6,182,212,0.2);border-radius:.4rem;color:#06b6d4;font-size:.75rem;cursor:pointer;transition:all .2s}
 .city-detail-actions button:hover{background:rgba(6,182,212,0.2)}
 
-/* 预警弹幕 */
-.warning-ticker{position:fixed;bottom:20px;left:0;right:0;z-index:50;padding:0 2rem}
-.warning-ticker-content{display:flex;gap:1.5rem;animation:scroll-left 30s linear infinite;white-space:nowrap}
-.warning-ticker-item{display:flex;align-items:center;gap:1rem;padding:.9rem 1.2rem;font-size:.82rem;color:#fff;flex-shrink:0;background:linear-gradient(135deg,rgba(248,113,113,0.11),rgba(239,68,68,0.05));border:1px solid rgba(248,113,113,0.18);border-radius:.8rem;backdrop-filter:blur(12px);box-shadow:0 8px 24px rgba(248,113,113,0.08);transition:all .3s}
-.warning-ticker-item:hover{background:linear-gradient(135deg,rgba(239,68,68,0.25),rgba(239,68,68,0.15));border-color:rgba(239,68,68,0.5);box-shadow:0 12px 40px rgba(239,68,68,0.2)}
-.warning-ticker-item.lv-orange{background:linear-gradient(135deg,rgba(251,146,60,0.12),rgba(249,115,22,0.05));border-color:rgba(251,146,60,0.2)}
-.warning-ticker-item.lv-orange:hover{background:linear-gradient(135deg,rgba(249,115,22,0.25),rgba(249,115,22,0.15));border-color:rgba(249,115,22,0.5)}
-.warning-ticker-icon{font-size:1.3rem;font-weight:700;animation:pulse-warn 1.5s ease-in-out infinite}
-.warning-ticker-text{font-weight:600;letter-spacing:.5px;line-height:1.4}
-@keyframes scroll-left{0%{transform:translateX(100%)};100%{transform:translateX(-100%)}}
-@keyframes pulse-warn{0%,100%{opacity:1;transform:scale(1)};50%{opacity:.7;transform:scale(1.1)}}
 .fade-enter-active,.fade-leave-active{transition:opacity .3s}.fade-enter-from,.fade-leave-to{opacity:0}
 .panel-hd{font-size:.75rem;font-weight:600;color:#94a3b8;margin-bottom:.6rem;display:flex;align-items:center;gap:.4rem;text-transform:uppercase;letter-spacing:.08em}
 .dot{width:.45rem;height:.45rem;border-radius:50%;display:inline-block}
@@ -1036,13 +1024,15 @@ onUnmounted(() => {
 .ov-lbl{font-size:.65rem;color:#64748b}
 
 /* 城市列表 */
-.city-list{display:flex;flex-direction:column;gap:.3rem}
-.city-row{display:flex;align-items:center;gap:.4rem;padding:.35rem .5rem;border-radius:.4rem;transition:background .2s;cursor:default}
+.city-panel-hd{display:flex;align-items:center;justify-content:space-between}
+.city-hd-aqi{font-size:.6rem;color:#475569;letter-spacing:.06em;padding-right:.15rem}
+.city-list{display:flex;flex-direction:column;gap:.3rem;max-height:320px;overflow-y:auto;padding-right:.15rem}
+.city-row{display:flex;align-items:center;gap:.35rem;padding:.35rem .5rem;border-radius:.4rem;transition:background .2s;cursor:default}
 .city-row:hover{background:rgba(6,182,212,0.08)}
-.c-name{font-size:.8rem;font-weight:600;width:2.5rem;flex-shrink:0}
-.c-wx{font-size:.7rem;color:#94a3b8;flex:1}
-.c-temp{font-size:.8rem;font-weight:600;color:#06b6d4;width:2.5rem;text-align:right}
-.c-aqi{font-size:.65rem;font-weight:700;padding:.1rem .35rem;border-radius:.25rem;margin-left:.25rem}
+.c-name{font-size:.78rem;font-weight:600;flex:0 0 3.6rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-wx{font-size:.7rem;color:#94a3b8;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-temp{font-size:.8rem;font-weight:600;color:#06b6d4;flex:0 0 2.8rem;text-align:right}
+.c-aqi{font-size:.65rem;font-weight:700;min-width:1.6rem;text-align:center;padding:.12rem .3rem;border-radius:.25rem;flex-shrink:0}
 .aqi-good{background:rgba(16,185,129,0.2);color:#10b981}
 .aqi-mod{background:rgba(245,158,11,0.2);color:#f59e0b}
 .aqi-sens{background:rgba(239,68,68,0.2);color:#ef4444}
@@ -1101,35 +1091,6 @@ onUnmounted(() => {
   font-weight:700;letter-spacing:.03em
 }
 
-/* 预警 */
-.warn-list{display:flex;flex-direction:column;gap:.4rem;max-height:150px;overflow-y:auto}
-.warn-row{display:flex;align-items:flex-start;gap:.4rem;padding:.4rem;border-radius:.4rem;background:rgba(239,68,68,0.05);border-left:2px solid rgba(239,68,68,0.3)}
-.warn-lv{flex-shrink:0;font-size:.6rem;font-weight:700;padding:.15rem .3rem;border-radius:.2rem}
-.warn-row{display:flex;align-items:flex-start;gap:.4rem;padding:.6rem;border-radius:.6rem;background:rgba(239,68,68,0.05);border-left:3px solid rgba(239,68,68,0.3);transition:all .3s}
-.warn-row.lv-blue{background:rgba(6,182,212,0.05);border-left-color:rgba(6,182,212,0.5)}
-.warn-row.lv-yellow{background:rgba(245,158,11,0.05);border-left-color:rgba(245,158,11,0.5)}
-.warn-row.lv-orange{background:rgba(249,115,22,0.05);border-left-color:rgba(249,115,22,0.5)}
-.warn-row.lv-red{background:rgba(239,68,68,0.08);border-left-color:rgba(239,68,68,0.6)}
-.warn-row:hover{transform:translateX(4px);background:rgba(239,68,68,0.1)}
-.warn-lv{flex-shrink:0;font-size:.65rem;font-weight:700;padding:.2rem .4rem;border-radius:.3rem;background:rgba(239,68,68,0.2);color:#fca5a5;text-transform:uppercase}
-.warn-row.lv-blue .warn-lv{background:rgba(6,182,212,0.2);color:#67e8f9}
-.warn-row.lv-yellow .warn-lv{background:rgba(245,158,11,0.2);color:#fcd34d}
-.warn-row.lv-orange .warn-lv{background:rgba(249,115,22,0.2);color:#fed7aa}
-.warn-row.lv-red .warn-lv{background:rgba(239,68,68,0.3);color:#fca5a5}
-.warn-body{flex:1;display:flex;flex-direction:column;gap:.25rem}
-.warn-city{font-weight:700;color:#e2e8f0;font-size:.85rem;display:flex;align-items:center;gap:.4rem}
-.warn-type{font-size:.7rem;padding:.15rem .35rem;border-radius:.25rem;background:rgba(139,92,246,0.2);color:#d8b4fe;font-weight:600}
-.warn-msg{color:#cbd5e1;font-size:.75rem;line-height:1.4}
-.warn-detail{color:#94a3b8;font-size:.7rem;line-height:1.3;margin-top:.2rem;padding-top:.2rem;border-top:1px solid rgba(255,255,255,0.05)}
-.warn-dt{flex-shrink:0;font-size:.65rem;color:#64748b;white-space:nowrap}
-.lv-red{background:rgba(239,68,68,0.3);color:#fca5a5}
-.lv-orange{background:rgba(245,158,11,0.3);color:#fcd34d}
-.warn-body{flex:1;min-width:0}
-.warn-city{font-size:.75rem;font-weight:600;display:block}
-.warn-msg{font-size:.65rem;color:#94a3b8;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.warn-dt{font-size:.6rem;color:#475569;flex-shrink:0}
-.no-warn{font-size:.8rem;color:#10b981;text-align:center;padding:.5rem}
-
 /* 迷你图 */
 .mini-chart{width:100%;display:block;border-radius:.4rem}
 
@@ -1137,31 +1098,29 @@ onUnmounted(() => {
 .qs-list{display:flex;flex-direction:column;gap:.5rem}
 .qs-row{display:flex;align-items:center;gap:.4rem;font-size:.75rem}
 .qs-icon{width:1.2rem;text-align:center}
-.qs-lbl{width:3rem;color:#94a3b8}
+.qs-lbl{min-width:3.6rem;color:#94a3b8;font-size:.72rem;white-space:nowrap}
 .qs-bar-wrap{flex:1;height:.35rem;background:rgba(255,255,255,0.05);border-radius:.2rem;overflow:hidden}
 .qs-bar{height:100%;border-radius:.2rem;transition:width .8s ease}
 .qs-val{width:2.5rem;text-align:right;color:#06b6d4;font-weight:600}
+.qs-empty{text-align:center;color:#64748b;font-size:.78rem;padding:.75rem .5rem}
 
 /* 快速查询 */
 .qh-panel{display:flex;flex-direction:column;gap:.5rem}
-.qh-sel{width:100%;padding:.4rem .6rem;background:rgba(2,9,23,0.8);border:1px solid rgba(6,182,212,0.25);border-radius:.4rem;color:#e2e8f0;font-size:.8rem;outline:none;cursor:pointer}
+.qh-sel{width:100%;padding:.4rem .6rem;background:var(--form-bg, rgba(30,50,78,0.82));border:1px solid rgba(6,182,212,0.28);border-radius:.4rem;color:#e2e8f0;font-size:.8rem;outline:none;cursor:pointer}
 .qh-type-row{display:flex;gap:.4rem}
 .qh-type-row button{flex:1;padding:.35rem;background:rgba(6,182,212,0.06);border:1px solid rgba(6,182,212,0.15);border-radius:.4rem;color:#94a3b8;font-size:.75rem;cursor:pointer;transition:all .2s}
 .qh-type-row button.active{background:rgba(6,182,212,0.2);border-color:rgba(6,182,212,0.5);color:#06b6d4;font-weight:700}
 .qh-date-row{display:flex;align-items:center;gap:.35rem}
 .qh-date-fine{margin-top:.35rem;opacity:.85}
 .qh-sel-month{flex:1;padding:.35rem .4rem;background:rgba(2,9,23,0.8);border:1px solid rgba(6,182,212,0.25);border-radius:.35rem;color:#e2e8f0;font-size:.72rem;outline:none;min-width:0;cursor:pointer}
-.qh-inp{flex:1;padding:.35rem .4rem;background:rgba(2,9,23,0.8);border:1px solid rgba(6,182,212,0.2);border-radius:.35rem;color:#e2e8f0;font-size:.72rem;outline:none;min-width:0;color-scheme:dark}
+.qh-inp{flex:1;padding:.35rem .4rem;background:var(--form-bg, rgba(30,50,78,0.82));border:1px solid rgba(6,182,212,0.28);border-radius:.35rem;color:#e2e8f0;font-size:.72rem;outline:none;min-width:0;color-scheme:dark}
 .qh-inp::-webkit-calendar-picker-indicator,.rank-month::-webkit-calendar-picker-indicator{filter:invert(0.85);cursor:pointer;opacity:1}
 .qh-to{font-size:.72rem;color:#64748b;flex-shrink:0}
-.qh-ranges{display:flex;flex-wrap:wrap;gap:.3rem}
-.qhr-btn{padding:.2rem .4rem;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.2);border-radius:.3rem;color:#a78bfa;font-size:.68rem;cursor:pointer;transition:all .2s}
-.qhr-btn:hover{background:rgba(139,92,246,0.2);color:#c4b5fd}
 .qh-go{width:100%;padding:.45rem;background:linear-gradient(135deg,#0284c7,#7c3aed);border:none;border-radius:.4rem;color:#fff;font-weight:700;font-size:.82rem;cursor:pointer;transition:all .2s}
 .qh-go:hover{opacity:.85;transform:translateY(-1px)}
 
 /* 底部跑马灯 */
-.bottom-bar{height:32px;border-top:1px solid rgba(6,182,212,0.15);background:rgba(2,9,23,0.9);overflow:hidden;display:flex;align-items:center;position:relative;z-index:10}
+.bottom-bar{height:42px;border-top:1px solid rgba(6,182,212,0.15);background:rgba(2,9,23,0.92);overflow:hidden;display:flex;align-items:center;position:relative;z-index:10}
 
 /* 内嵌地图 */
 .map-panel .panel-hd{flex-shrink:0}
@@ -1179,19 +1138,40 @@ onUnmounted(() => {
 .mp-actions button{flex:1;padding:.3rem;background:rgba(6,182,212,0.1);border:1px solid rgba(6,182,212,0.25);border-radius:.35rem;color:#06b6d4;font-size:.72rem;cursor:pointer;transition:all .2s}
 .mp-actions button:hover{background:rgba(6,182,212,0.2)}
 .ticker-wrap{flex:1;overflow:hidden}
-.ticker{display:inline-flex;white-space:nowrap;animation:ticker 30s linear infinite;font-size:.72rem;color:#64748b}
+.ticker{display:inline-flex;white-space:nowrap;animation:ticker 40s linear infinite;font-size:.9rem;color:#94a3b8;font-weight:500;letter-spacing:.02em}
 .ticker:hover{animation-play-state:paused}
 @keyframes ticker{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}
 
-/* 滚动条 */
-.col-left::-webkit-scrollbar,.col-right::-webkit-scrollbar{width:3px}
-.col-left::-webkit-scrollbar-thumb,.col-right::-webkit-scrollbar-thumb{background:rgba(125,211,252,0.22);border-radius:2px}
 .rank-panel{min-height:220px}
 .panel-hd-split{justify-content:space-between}
 .rank-link{font-size:.68rem;color:#93c5fd;text-decoration:none;font-weight:600;text-transform:none;letter-spacing:0}
 .rank-link:hover{color:#dbeafe}
-.rank-toolbar{display:grid;grid-template-columns:1fr 1fr;gap:.45rem;margin-bottom:.55rem}
-.rank-month,.rank-metric{width:100%;padding:.45rem .6rem;background:rgba(7,15,26,0.62);border:1px solid rgba(125,211,252,0.16);border-radius:.45rem;color:#dbeafe;font-size:.78rem;outline:none;cursor:pointer}
+.rank-toolbar{display:flex;flex-direction:column;gap:.4rem;margin-bottom:.55rem}
+.rank-cat{font-weight:700}
+.qh-month-block{display:flex;flex-direction:column;gap:.4rem}
+.qh-month-line{display:flex;align-items:center;gap:.35rem}
+.qh-date-lbl{font-size:.72rem;color:#64748b;flex-shrink:0;width:1.1rem}
+.qh-month-line :deep(.month-select){flex:1}
+.rank-select{
+  width:100%;min-width:0;
+  padding:.48rem 2rem .48rem .65rem;
+  background-color:var(--form-bg, rgba(30,50,78,0.82));
+  border:1px solid rgba(125,211,252,0.22);
+  border-radius:.45rem;
+  color:#e2e8f0;
+  font-size:.8rem;font-weight:600;
+  outline:none;cursor:pointer;
+  color-scheme:dark;
+  appearance:none;-webkit-appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2393c5fd' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-position:right .6rem center;
+  background-size:.75rem;
+  text-overflow:ellipsis;overflow:hidden;white-space:nowrap;
+}
+.rank-select:hover{border-color:rgba(125,211,252,0.38);background-color:var(--form-bg-hover, rgba(38,60,90,0.9))}
+.rank-select:focus{border-color:rgba(56,189,248,0.55);box-shadow:0 0 0 2px rgba(56,189,248,0.12)}
+.rank-select option,.rank-select optgroup{background:#1e3a5f;color:#e2e8f0}
 .rank-meta{display:flex;justify-content:space-between;gap:.5rem;margin-bottom:.55rem;font-size:.68rem;color:#7dd3fc}
 .rank-list{display:flex;flex-direction:column;gap:.45rem;max-height:200px;overflow-y:auto;padding-right:.15rem}
 .rank-row{display:flex;align-items:center;gap:.55rem;padding:.42rem .5rem;border-radius:.55rem;background:rgba(125,211,252,0.05);border:1px solid rgba(125,211,252,0.08)}
@@ -1207,7 +1187,7 @@ onUnmounted(() => {
 
 /* 7天预报面板 */
 .fc-panel-city-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:.6rem;gap:.4rem}
-.fc-city-sel{flex:1;padding:.35rem .5rem;background:rgba(2,9,23,0.8);border:1px solid rgba(6,182,212,0.2);border-radius:.4rem;color:#e2e8f0;font-size:.78rem;outline:none;cursor:pointer}
+.fc-city-sel{flex:1;padding:.35rem .5rem;background:var(--form-bg, rgba(30,50,78,0.82));border:1px solid rgba(6,182,212,0.28);border-radius:.4rem;color:#e2e8f0;font-size:.78rem;outline:none;cursor:pointer}
 .fc-full-link{font-size:.7rem;color:#8b5cf6;text-decoration:none;font-weight:600;white-space:nowrap}
 .fc-full-link:hover{color:#a78bfa}
 .fc-loading,.fc-empty{text-align:center;color:#64748b;font-size:.78rem;padding:.5rem}

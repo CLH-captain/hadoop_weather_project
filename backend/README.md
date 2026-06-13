@@ -1,6 +1,6 @@
 # Backend
 
-Flask + MySQL 气象预测后端。
+Flask + MySQL 江海一鉴气象智能分析平台后端。
 
 ## 目录结构
 

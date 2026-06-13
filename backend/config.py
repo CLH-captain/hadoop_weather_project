@@ -41,6 +41,9 @@ DEBUG = os.getenv('FLASK_DEBUG', 'true').lower() in ('1', 'true', 'yes')
 
 # 安全与第三方服务
 SECRET_KEY = os.getenv('JWT_SECRET', 'dev-only-change-in-production')
+# 气象日级记录低于此阈值视为数据不足，实况/可视化中排除（当前 5 城：盐城/包头/兰州/南通/温州）
+WEATHER_SPARSE_DAY_THRESHOLD = int(os.getenv('WEATHER_SPARSE_DAY_THRESHOLD', '100'))
+
 QWEATHER_ENABLED = os.getenv('QWEATHER_ENABLED', 'false').lower() in ('1', 'true', 'yes')
 QWEATHER_API_KEY = os.getenv('QWEATHER_API_KEY', '')
 QWEATHER_API_HOST = os.getenv('QWEATHER_API_HOST', 'mb46h4gguj.re.qweatherapi.com')

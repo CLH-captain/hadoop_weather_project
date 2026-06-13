@@ -287,7 +287,7 @@ onUnmounted(()=>instances.forEach(c=>c.dispose()))
 .panel-title{font-size:.75rem;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.08em}
 .form-row{display:flex;flex-direction:column;gap:.3rem}
 .form-row label{font-size:.72rem;color:#64748b}
-.sel,.inp{padding:.42rem .7rem;background:rgba(2,9,23,0.8);border:1px solid rgba(6,182,212,0.25);border-radius:.4rem;color:#e2e8f0;font-size:.82rem;outline:none;width:100%;cursor:pointer}
+.sel,.inp{padding:.42rem .7rem;background:var(--form-bg, rgba(30,50,78,0.82));border:1px solid rgba(6,182,212,0.28);border-radius:.4rem;color:#e2e8f0;font-size:.82rem;outline:none;width:100%;cursor:pointer}
 .sel:focus,.inp:focus{border-color:rgba(6,182,212,0.6)}
 .type-btns{display:flex;gap:.4rem}
 .type-btns button{flex:1;padding:.4rem;background:rgba(6,182,212,0.06);border:1px solid rgba(6,182,212,0.15);border-radius:.4rem;color:#94a3b8;font-size:.78rem;cursor:pointer;transition:all .2s}
@@ -315,8 +315,6 @@ onUnmounted(()=>instances.forEach(c=>c.dispose()))
 .export-btn{padding:.3rem .7rem;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);border-radius:.35rem;color:#10b981;font-size:.75rem;cursor:pointer;transition:all .2s}
 .export-btn:hover{background:rgba(16,185,129,0.2)}
 .table-scroll{overflow-x:auto;max-height:300px;overflow-y:auto}
-.table-scroll::-webkit-scrollbar{height:4px;width:4px}
-.table-scroll::-webkit-scrollbar-thumb{background:rgba(6,182,212,0.3);border-radius:2px}
 table{width:100%;border-collapse:collapse;font-size:.78rem}
 thead tr{background:rgba(6,182,212,0.08);position:sticky;top:0}
 th{padding:.5rem .75rem;text-align:left;color:#64748b;font-weight:600;white-space:nowrap;border-bottom:1px solid rgba(6,182,212,0.1)}

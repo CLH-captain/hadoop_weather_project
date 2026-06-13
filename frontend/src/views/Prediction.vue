@@ -492,7 +492,7 @@ onUnmounted(() => {
 .back:hover{color:#a5f3fc}
 .nav h2{font-size:1.1rem;font-weight:700}
 .nav-right{display:flex;align-items:center;gap:.75rem}
-.sel{padding:.4rem .8rem;background:rgba(15,23,42,0.9);border:1px solid rgba(6,182,212,0.3);
+.sel{padding:.4rem .8rem;background:var(--form-bg, rgba(30,50,78,0.82));border:1px solid rgba(6,182,212,0.28);
   border-radius:.4rem;color:#e2e8f0;font-size:.85rem;cursor:pointer;outline:none}
 .refresh-btn{background:rgba(6,182,212,0.1);border:1px solid rgba(6,182,212,0.3);
   border-radius:.4rem;color:#06b6d4;font-size:1.1rem;padding:.2rem .6rem;cursor:pointer;transition:all .2s}

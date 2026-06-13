@@ -14,8 +14,8 @@
       <div class="brand-section">
         <div class="brand-content">
           <div class="logo-icon">🌤️</div>
-          <h1 class="brand-title">气象预测</h1>
-          <p class="brand-subtitle">智能天气数据分析平台</p>
+          <h1 class="brand-title">江海一鉴</h1>
+          <p class="brand-subtitle">气象智能分析平台</p>
           <div class="brand-features">
             <div class="feature-item">
               <span class="feature-icon">📊</span>
@@ -27,7 +27,7 @@
             </div>
             <div class="feature-item">
               <span class="feature-icon">🌍</span>
-              <span>全球气象覆盖</span>
+              <span>全国气象覆盖</span>
             </div>
           </div>
         </div>

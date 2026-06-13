@@ -2,7 +2,7 @@
   <div class="page">
     <nav class="nav">
       <router-link to="/dashboard" class="back">← 返回大屏</router-link>
-      <h2>💬 AI 智能气象问答</h2>
+      <h2>💬 江海一鉴 · 智能问答</h2>
       <div class="status-tag" :class="ollamaOk?'online':'offline'">
         <span class="sdot"></span> {{ ollamaOk ? 'Ollama 已连接' : 'Ollama 未连接' }}
       </div>
@@ -85,7 +85,7 @@ import { ref, onMounted, nextTick } from 'vue'
 import axios from 'axios'
 
 const messages = ref([
-  { role:'assistant', content:'你好！我是智能气象分析助手，由 Ollama 本地大模型驱动。\n\n我可以帮你分析气象数据、解读空气质量指标、解释预测模型结果等。请问有什么我能帮到你的？', time: now() }
+  { role:'assistant', content:'你好！我是江海一鉴智能助手，由 Ollama 本地大模型驱动。\n\n我可以帮你分析气象数据、解读空气质量指标、解释预测模型结果等。请问有什么我能帮到你的？', time: now() }
 ])
 const input = ref('')
 const loading = ref(false)
@@ -270,8 +270,6 @@ onMounted(async () => {
 
 .chat-main{flex:1;display:flex;flex-direction:column;overflow:hidden}
 .messages{flex:1;overflow-y:auto;padding:1rem;display:flex;flex-direction:column;gap:.75rem}
-.messages::-webkit-scrollbar{width:4px}
-.messages::-webkit-scrollbar-thumb{background:rgba(6,182,212,0.3);border-radius:2px}
 .msg-row{display:flex;gap:.6rem;max-width:85%}
 .msg-row.user{align-self:flex-end;flex-direction:row-reverse}
 .msg-avatar{width:2rem;height:2rem;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1rem;flex-shrink:0;background:rgba(15,23,42,0.8);border:1px solid rgba(6,182,212,0.2)}
@@ -304,6 +302,4 @@ onMounted(async () => {
 .thinking-label{font-size:.7rem;font-weight:700;color:#a78bfa;margin-bottom:.35rem}
 .thinking-text{font-size:.78rem;line-height:1.55;color:#94a3b8;white-space:pre-wrap;word-break:break-word;max-height:200px;overflow-y:auto}
 .thinking-block.streaming .thinking-text{max-height:min(42vh,360px)}
-.thinking-text::-webkit-scrollbar{width:3px}
-.thinking-text::-webkit-scrollbar-thumb{background:rgba(139,92,246,0.35);border-radius:2px}
 </style>
