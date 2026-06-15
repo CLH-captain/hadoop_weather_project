@@ -50,7 +50,7 @@
             <span class="city-hd-aqi">AQI</span>
           </div>
           <div class="city-list">
-            <div class="city-row" v-for="c in realtimeWeather" :key="c.city" @click="selectedCity=c" style="cursor:pointer">
+            <div class="city-row" v-for="c in realtimeWeather" :key="c.city" @click="openPanelCityDetail(c)" style="cursor:pointer">
               <span class="c-name">{{ c.city }}</span>
               <span class="c-wx">{{ c.weather }}</span>
               <span class="c-temp">{{ c.temp }}°</span>
@@ -60,51 +60,19 @@
         </div>
         <!-- 城市详情弹窗 -->
         <transition name="fade">
-          <div v-if="selectedCity" class="city-detail-modal">
-            <div class="city-detail-overlay" @click="selectedCity=null"></div>
+          <div v-if="panelCityDetail" class="city-detail-modal">
+            <div class="city-detail-overlay" @click="closePanelCityDetail"></div>
             <div class="city-detail-card">
-              <div class="city-detail-header">
-                <span class="city-detail-name">{{ selectedCity.city }}</span>
-                <button @click="selectedCity=null" class="city-detail-close">✕</button>
-              </div>
-              <div class="city-detail-grid">
-                <div class="city-detail-item">
-                  <span class="city-detail-label">天气</span>
-                  <span class="city-detail-value">{{ selectedCity.weather_text || selectedCity.weather || '-' }}</span>
-                </div>
-                <div class="city-detail-item">
-                  <span class="city-detail-label">温度</span>
-                  <span class="city-detail-value" :style="{color:tempColor(selectedCity.temp)}">{{ selectedCity.temp || '-' }}°C</span>
-                </div>
-                <div class="city-detail-item">
-                  <span class="city-detail-label">体感</span>
-                  <span class="city-detail-value">{{ selectedCity.feels_like || selectedCity.feelsLike || '-' }}°C</span>
-                </div>
-                <div class="city-detail-item">
-                  <span class="city-detail-label">湿度</span>
-                  <span class="city-detail-value" style="color:#06b6d4">{{ selectedCity.humidity || '-' }}%</span>
-                </div>
-                <div class="city-detail-item">
-                  <span class="city-detail-label">风向</span>
-                  <span class="city-detail-value">{{ selectedCity.wind_dir || selectedCity.windDir || '-' }}</span>
-                </div>
-                <div class="city-detail-item">
-                  <span class="city-detail-label">风速</span>
-                  <span class="city-detail-value" style="color:#10b981">{{ selectedCity.wind_speed || selectedCity.windSpeed || '-' }}km/h</span>
-                </div>
-                <div class="city-detail-item">
-                  <span class="city-detail-label">气压</span>
-                  <span class="city-detail-value">{{ selectedCity.pressure || '-' }}hPa</span>
-                </div>
-                <div class="city-detail-item">
-                  <span class="city-detail-label">能见度</span>
-                  <span class="city-detail-value">{{ selectedCity.vis || selectedCity.visibility || '-' }}km</span>
-                </div>
-              </div>
-              <div class="city-detail-actions">
-                <button @click="$router.push({path:'/query',query:{city:selectedCity.city,type:'weather'}})">📈 天气历史</button>
-                <button @click="$router.push({path:'/query',query:{city:selectedCity.city,type:'air'}})">💨 空气历史</button>
-              </div>
+              <CityDetailCard
+                :city="panelCityDetail.city"
+                :date-label="panelCityDetail.latest?.date || snapshotDateRef || ''"
+                :latest="panelCityDetail.latest"
+                :live="panelCityDetail.live"
+                :loading="panelCityLoading"
+                @close="closePanelCityDetail"
+                @query="goPanelQuery"
+                @analyze="goPanelWeather"
+              />
             </div>
           </div>
         </transition>
@@ -176,8 +144,8 @@
           <div class="map-panel">
             <div class="panel-hd">
               <span class="dot c"></span>全国实时热力地图
-              <span class="map-hint">滚轮缩放 · 拖拽平移 · 点击城市查看详情</span>
-              <router-link to="/realtime" class="map-link" style="color:#10b981">🔴 实时大屏</router-link>
+              <router-link to="/realtime" class="map-link" style="color:#10b981">🟢 实时大屏</router-link>
+        
             </div>
             <!-- 图层切换按钮 -->
             <div class="map-layers">
@@ -197,21 +165,17 @@
                 <span>{{ activeMapLayerInfo.max }}</span>
               </div>
             </div>
-            <div v-if="mapCity" class="map-popup">
-              <div class="mp-header">
-                <span class="mp-city">📍 {{ mapCity.cityData?.city || mapCity.name }}</span>
-                <button @click="mapCity=null" class="mp-close">✕</button>
-              </div>
-              <div class="mp-body">
-                <span>天气：{{ mapCity.cityData?.weather_text || mapCity.weather || '-' }}</span>
-                <span>温度：{{ mapCity.cityData?.temp || mapCity.temp }}°C</span>
-                <span>湿度：{{ mapCity.cityData?.humidity || mapCity.humidity }}%</span>
-                <span>风速：{{ mapCity.cityData?.wind_speed || mapCity.wind_speed }}km/h</span>
-              </div>
-              <div class="mp-actions">
-                <button @click="goMapQuery('weather')">📈 天气历史</button>
-                <button @click="goMapQuery('air')">💨 空气历史</button>
-              </div>
+            <div v-if="mapCityLoading || mapCityDetail" class="map-popup">
+              <CityDetailCard
+                :city="mapCityDetail?.city || ''"
+                :date-label="mapCityDetail?.latest?.date || snapshotDateRef || ''"
+                :latest="mapCityDetail?.latest"
+                :live="mapCityDetail?.live"
+                :loading="mapCityLoading"
+                @close="closeMapDetail"
+                @query="goMapQuery"
+                @analyze="goMapWeather"
+              />
             </div>
           </div>
 
@@ -287,8 +251,8 @@
           <div v-else class="fc-list">
             <div v-for="(d, idx) in fcDays" :key="idx" class="fc-row" :class="{ 'fc-today': idx === 0 }">
               <span class="fc-idx">{{ idx === 0 ? '今' : idx === 1 ? '明' : '+' + idx }}</span>
-              <span class="fc-icon-sm">{{ fcIcon(d.avg) }}</span>
-              <span class="fc-label-sm">{{ fcLabel(d.avg) }}</span>
+              <span class="fc-icon-sm">{{ fcIcon(d) }}</span>
+              <span class="fc-label-sm">{{ fcLabel(d) }}</span>
               <div class="fc-bar-sm">
                 <div class="fc-bar-fill-sm" :style="fcBarStyle(d)"></div>
               </div>
@@ -329,7 +293,9 @@ import { useUserStore } from '../stores/user'
 import axios from 'axios'
 import * as echarts from 'echarts'
 import { CITY_COORDS } from '../constants/cityCoords'
+import { registerChinaMap } from '../utils/chinaGeo'
 import MonthSelect from '../components/MonthSelect.vue'
+import CityDetailCard from '../components/CityDetailCard.vue'
 import { useMonthCatalog } from '../composables/useMonthCatalog'
 import { RANK_METRIC_GROUPS, RANK_CATEGORY_THEME } from '../constants/rankMetrics'
 
@@ -339,7 +305,10 @@ const router = useRouter()
 const userStore = useUserStore()
 const canvas = ref(null)
 const inlineMapEl = ref(null)
-const mapCity = ref(null)
+const mapCityDetail = ref(null)
+const mapCityLoading = ref(false)
+const panelCityDetail = ref(null)
+const panelCityLoading = ref(false)
 const lastUpdate = ref('')
 let inlineMapInstance = null
 let refreshTimer = null
@@ -349,7 +318,6 @@ const currentTime = ref('')
 const currentDate = ref('')
 const realtimeWeather = ref([])
 const realtimeAllCities = ref([])
-const selectedCity = ref(null)
 const overview = ref([
   { label: '气象数据记录', value: '加载中...', color: '#06b6d4' },
   { label: '空气质量记录', value: '加载中...', color: '#10b981' },
@@ -362,22 +330,62 @@ const sysStats = ref([
   { label: '分析样本', value: '...' }
 ])
 const sysStatus = ref([
-  { name: '后端服务', ok: true },
-  { name: 'MySQL数据库', ok: true },
-  { name: 'Ollama AI', ok: false }
+  { name: '后端服务', ok: false },
+  { name: 'MySQL数据库', ok: false },
+  { name: '和风天气 API', ok: false },
+  { name: 'Ollama AI', ok: false },
+  { name: '天气预报', ok: false },
 ])
 const quickStats = ref([])
 const modules = [
-  { name: '大数据分析', path: '/bigdata', icon: '📡', desc: 'Hive+Spark 分析结果可视化', count: '9张图表', color: '#f59e0b' },
-  { name: '天气分析', path: '/weather', icon: '🌤️', desc: '温度·降水·湿度·风向分析', count: '6张图表', color: '#06b6d4' },
-  { name: '空气质量', path: '/air-quality', icon: '💨', desc: 'AQI·PM2.5·PM10·污染物', count: '5张图表', color: '#10b981' },
-  { name: '行业指数', path: '/industry', icon: '📊', desc: '农业·航空·灾害风险指数', count: '4张图表', color: '#f59e0b' },
-  { name: '天气预报', path: '/prediction', icon: '🤖', desc: '7天预报·温度走势分析', count: '3张图表', color: '#8b5cf6' },
-  { name: '预警中心', path: '/warnings', icon: '⚠️', desc: '多源历史预警·Spark支撑', count: '实时', color: '#ef4444' },
-  { name: 'AI智能问答', path: '/ai-chat', icon: '💬', desc: 'Ollama驱动·江海一鉴智能助手', count: '在线', color: '#ec4899' },
-  { name: '历史数据查询', path: '/query', icon: '🔍', desc: '任意城市·任意时间段查询', count: '5年数据', color: '#06b6d4' },
-  { name: '全国气象地图', path: '/map', icon: '🗺️', desc: '点击城市查看实况与历史', count: '38城市', color: '#10b981' }
+  { name: '全国实时气象地图', path: '/realtime', icon: '🗺️', desc: '点击城市查看实况与历史', count: '实时', color: '#10b981' },
+  { name: '气象要素分析', path: '/weather', icon: '🌤️', desc: '八项气象要素分析', count: '6张图表', color: '#06b6d4' },
+  { name: '空气质量分析', path: '/air-quality', icon: '💨', desc: '七项空气质量要素分析', count: '5张图表', color: '#10b981' },
+  { name: '行业指数分析', path: '/industry', icon: '📊', desc: '农业·航空·灾害风险指数', count: '4张图表', color: '#f59e0b' },
+  { name: '天气预报', path: '/prediction', icon: '🤖', desc: '气象要素·多维预测', count: '精准预测', color: '#8b5cf6' },
+  { name: '预警中心', path: '/warnings', icon: '⚠️', desc: '多源融合·预警分析', count: '实时', color: '#ef4444' },
+  { name: 'AI智能问答', path: '/ai-chat', icon: '💬', desc: '【江海一鉴】智能助手', count: '智能', color: '#ec4899' },
+  { name: '历史数据查询', path: '/query', icon: '🔍', desc: '全国城市·海量查询', count: '10年数据', color: '#06b6d4' },
 ]
+
+const findLiveCity = (city) =>
+  realtimeAllCities.value.find(c => c.city === city) ||
+  realtimeWeather.value.find(c => c.city === city)
+
+const closeMapDetail = () => {
+  mapCityDetail.value = null
+  mapCityLoading.value = false
+}
+
+const closePanelCityDetail = () => {
+  panelCityDetail.value = null
+  panelCityLoading.value = false
+}
+
+const openPanelCityDetail = async (c) => {
+  panelCityDetail.value = { city: c.city, latest: null, live: c }
+  panelCityLoading.value = true
+  try {
+    const res = await axios.get(`/api/data/city/detail?city=${encodeURIComponent(c.city)}`)
+    if (res.data.status === 'success') {
+      panelCityDetail.value = { city: c.city, ...res.data.data, live: c }
+    }
+  } catch (e) {
+    console.error(e)
+  } finally {
+    panelCityLoading.value = false
+  }
+}
+
+const goPanelQuery = (type) => {
+  if (!panelCityDetail.value?.city) return
+  router.push({ path: '/query', query: { city: panelCityDetail.value.city, type } })
+}
+
+const goPanelWeather = () => {
+  if (!panelCityDetail.value?.city) return
+  router.push({ path: '/weather', query: { city: panelCityDetail.value.city } })
+}
 
 // 热力地图配置
 const activeMapLayer = ref('temp')
@@ -406,7 +414,7 @@ const buildTickerItems = () => {
   const d = overviewData.value || {}
 
   return [
-    '🌊 江海一鉴·气象智能分析平台 · 全国气象大数据可视化分析与预测',
+    '🌊 江海一鉴·气象智能分析平台 · 全国气象可视化分析与预测',
     '📅 城市实况：和风天气 API 实时数据',
     '🌡️ 覆盖全国 42 城气象+空气质量数据',
     '📊 10 年历史数据（2016–2026）深度分析',
@@ -419,7 +427,7 @@ const buildTickerItems = () => {
       ? `💨 空气质量 ${Number(d.air_count).toLocaleString()} 条记录`
       : null,
     '🤖 江海一鉴 AI 助手 · Ollama 本地大模型',
-    '⚡ Hive + Spark 大数据分析 · 专业图表+行业分析',
+    '⚡ 多维度气象分析 · 专业图表+行业指数',
   ].filter(Boolean)
 }
 
@@ -490,11 +498,24 @@ const fetchData = async () => {
   } catch (e) { console.error(e) }
 }
 
-const checkOllama = async () => {
+const checkSystemStatus = async () => {
+  try {
+    const res = await axios.get('/api/health')
+    const d = res.data || {}
+    sysStatus.value[0].ok = d.backend !== false
+    sysStatus.value[1].ok = !!d.mysql
+    sysStatus.value[2].ok = !!d.qweather?.ok
+    sysStatus.value[4].ok = !!d.weather_forecast
+  } catch {
+    sysStatus.value[0].ok = false
+    sysStatus.value[1].ok = false
+  }
   try {
     const res = await axios.get('/api/ai/status')
-    sysStatus.value[2].ok = res.data.ollama_running
-  } catch {}
+    sysStatus.value[3].ok = !!(res.data?.ollama_running && res.data?.model_ready)
+  } catch {
+    sysStatus.value[3].ok = false
+  }
 }
 
 const drawMiniChart = async () => {
@@ -575,11 +596,9 @@ const applyRealtimeData = (rows, snapshotDate, serverTime) => {
 
 const initInlineMap = async () => {
   try {
-    const geoRes = await fetch('/china.json')
-    const geoJson = await geoRes.json()
-    echarts.registerMap('china', geoJson)
+    await registerChinaMap()
   } catch(e) {
-    echarts.registerMap('china', {type:'FeatureCollection',features:[]})
+    console.error('地图加载失败', e)
   }
   try {
     const res = await axios.get('/api/realtime/now')
@@ -645,9 +664,22 @@ const initInlineMap = async () => {
     }
     
     updateHeatMap()
-    inlineMapInstance.on('click', (p)=> {
-      if(p.seriesType !== 'effectScatter') return
-      mapCity.value = p.data
+    inlineMapInstance.on('click', async (p) => {
+      if (p.seriesType !== 'effectScatter') return
+      const cityName = p.data.cityData?.city || p.data.name
+      if (!cityName) return
+      mapCityDetail.value = { city: cityName, latest: null, live: findLiveCity(cityName) }
+      mapCityLoading.value = true
+      try {
+        const res = await axios.get(`/api/data/city/detail?city=${encodeURIComponent(cityName)}`)
+        if (res.data.status === 'success') {
+          mapCityDetail.value = { city: cityName, ...res.data.data, live: findLiveCity(cityName) }
+        }
+      } catch (e) {
+        console.error(e)
+      } finally {
+        mapCityLoading.value = false
+      }
     })
     
     // 保存更新函数供图层切换使用
@@ -663,9 +695,13 @@ const initInlineMap = async () => {
 }
 
 const goMapQuery = (type) => {
-  if(!mapCity.value) return
-  const cityName = mapCity.value.cityData?.city || mapCity.value.name
-  router.push({path:'/query', query:{city:cityName, type}})
+  if (!mapCityDetail.value?.city) return
+  router.push({ path: '/query', query: { city: mapCityDetail.value.city, type } })
+}
+
+const goMapWeather = () => {
+  if (!mapCityDetail.value?.city) return
+  router.push({ path: '/weather', query: { city: mapCityDetail.value.city } })
 }
 
 // 快速历史查询
@@ -844,23 +880,27 @@ const goQhQuery = () => {
 }
 
 // ===== 7天预报面板 =====
-function fcIcon(avg) {
-  if (avg >= 30) return '☀️'
-  if (avg >= 25) return '🌤️'
-  if (avg >= 20) return '⛅'
-  if (avg >= 15) return '☁️'
-  if (avg >= 8) return '🌥️'
-  if (avg >= 2) return '🌧️'
-  return '❄️'
+function fcResolveWx(day) {
+  const { avg = 20, rainProb = 0, rainMm = 0, rainLevel = '无雨' } = day
+  if (rainMm > 0 || rainLevel === '较大') {
+    if (rainMm >= 5 || rainLevel === '较大') return { icon: '🌧️', label: '中到大雨' }
+    if (rainMm >= 2 || rainLevel === '中雨') return { icon: '🌦️', label: '中雨' }
+    return { icon: '🌦️', label: '小雨' }
+  }
+  if (rainProb >= 35) return { icon: '🌥️', label: '阴有阵雨' }
+  if (rainProb >= 22) return { icon: '☁️', label: '多云转阴' }
+  if (avg >= 30) return { icon: '☀️', label: '晴' }
+  if (avg >= 25) return { icon: '🌤️', label: '晴间多云' }
+  if (avg >= 20) return { icon: '⛅', label: '多云' }
+  if (avg >= 15) return { icon: '☁️', label: '阴' }
+  if (avg >= 8) return { icon: '🌥️', label: '阴' }
+  return { icon: '❄️', label: '寒冷' }
 }
-function fcLabel(avg) {
-  if (avg >= 30) return '晴'
-  if (avg >= 25) return '晴间多云'
-  if (avg >= 20) return '多云'
-  if (avg >= 15) return '阴'
-  if (avg >= 8) return '小雨'
-  if (avg >= 2) return '小雨'
-  return '雨夹雪'
+function fcIcon(day) {
+  return fcResolveWx(day).icon
+}
+function fcLabel(day) {
+  return fcResolveWx(day).label
 }
 function fcBarStyle(d) {
   const allMins = fcDays.value.map(x => x.min)
@@ -875,7 +915,7 @@ function fcBarStyle(d) {
 const loadForecastPanel = async () => {
   fcLoading.value = true
   try {
-    const res = await axios.get(`/api/predict/result?city=${fcCity.value}`)
+    const res = await axios.get(`/api/forecast/7d?city=${encodeURIComponent(fcCity.value)}`)
     if (res.data.status !== 'success' || !res.data.data?.length) {
       fcDays.value = []
       return
@@ -893,6 +933,9 @@ const loadForecastPanel = async () => {
         max: Math.round(max),
         min: Math.round(min),
         avg: Math.round((max + min) / 2),
+        rainProb: Math.round(parseFloat(r.rain_probability ?? 0)),
+        rainMm: parseFloat(r.pred_precipitation_mm ?? 0),
+        rainLevel: r.rain_level || '无雨',
       }
     })
   } catch (e) {
@@ -910,7 +953,7 @@ onMounted(async () => {
   timer = setInterval(updateTime, 1000)
   initParticles()
   fetchData()
-  checkOllama()
+  checkSystemStatus()
   setTimeout(drawMiniChart, 800)
   await nextTick()
   setTimeout(initInlineMap, 300)
@@ -976,7 +1019,7 @@ onUnmounted(() => {
 .col-left .panel,.col-right .panel{flex-shrink:0}
 /* 面板 */
 .panel{background:linear-gradient(180deg,rgba(19,33,53,0.74),rgba(10,18,31,0.64));border:1px solid rgba(125,211,252,0.12);border-radius:.75rem;padding:.75rem;backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 rgba(255,255,255,0.03)}
-.map-panel{display:flex;flex-direction:column;min-height:0;padding:.75rem;background:linear-gradient(180deg,rgba(19,33,53,0.74),rgba(10,18,31,0.64));border:1px solid rgba(125,211,252,0.12);border-radius:.75rem;backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 rgba(255,255,255,0.03)}
+.map-panel{display:flex;flex-direction:column;min-height:0;position:relative;padding:.75rem;background:linear-gradient(180deg,rgba(19,33,53,0.74),rgba(10,18,31,0.64));border:1px solid rgba(125,211,252,0.12);border-radius:.75rem;backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 rgba(255,255,255,0.03)}
 .map-panel .panel-hd{flex-shrink:0}
 .map-hint{font-size:.65rem;color:#475569;margin-left:.5rem;font-weight:400;text-transform:none;letter-spacing:0}
 .map-link{margin-left:auto;font-size:.7rem;color:#06b6d4;text-decoration:none;font-weight:600;text-transform:none;letter-spacing:0}
@@ -994,17 +1037,7 @@ onUnmounted(() => {
 /* 城市详情弹窗 */
 .city-detail-modal{position:fixed;top:0;left:0;right:0;bottom:0;z-index:100;display:flex;align-items:center;justify-content:center}
 .city-detail-overlay{position:absolute;inset:0;background:rgba(0,0,0,0.7);backdrop-filter:blur(4px)}
-.city-detail-card{position:relative;z-index:101;width:90%;max-width:350px;background:rgba(2,9,23,0.95);border:1px solid rgba(6,182,212,0.3);border-radius:.8rem;padding:1.2rem;box-shadow:0 20px 60px rgba(0,0,0,0.8)}
-.city-detail-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem}
-.city-detail-name{font-size:1.1rem;font-weight:700;color:#06b6d4}
-.city-detail-close{background:none;border:none;color:#64748b;font-size:1.3rem;cursor:pointer}
-.city-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:1rem}
-.city-detail-item{display:flex;flex-direction:column;gap:.2rem;padding:.5rem;background:rgba(15,23,42,0.8);border-radius:.4rem}
-.city-detail-label{font-size:.65rem;color:#64748b}
-.city-detail-value{font-size:.85rem;font-weight:600;color:#e2e8f0}
-.city-detail-actions{display:flex;gap:.5rem}
-.city-detail-actions button{flex:1;padding:.4rem;background:rgba(6,182,212,0.1);border:1px solid rgba(6,182,212,0.2);border-radius:.4rem;color:#06b6d4;font-size:.75rem;cursor:pointer;transition:all .2s}
-.city-detail-actions button:hover{background:rgba(6,182,212,0.2)}
+.city-detail-card{position:relative;z-index:101;width:90%;max-width:320px;background:rgba(2,9,23,0.95);border:1px solid rgba(6,182,212,0.3);border-radius:.8rem;padding:1rem;box-shadow:0 20px 60px rgba(0,0,0,0.8);max-height:85vh;overflow-y:auto}
 
 .fade-enter-active,.fade-leave-active{transition:opacity .3s}.fade-enter-from,.fade-leave-to{opacity:0}
 .panel-hd{font-size:.75rem;font-weight:600;color:#94a3b8;margin-bottom:.6rem;display:flex;align-items:center;gap:.4rem;text-transform:uppercase;letter-spacing:.08em}
@@ -1128,15 +1161,7 @@ onUnmounted(() => {
 .map-link{margin-left:auto;font-size:.7rem;color:#06b6d4;text-decoration:none;font-weight:600;text-transform:none;letter-spacing:0}
 .map-link:hover{color:#a5f3fc}
 .inline-map{flex:1;min-height:300px;width:100%;border-radius:.4rem;overflow:hidden}
-.map-popup{position:absolute;top:2.5rem;left:.5rem;width:200px;background:rgba(15,23,42,0.97);border:1px solid rgba(6,182,212,0.3);border-radius:.6rem;padding:.75rem;z-index:20;box-shadow:0 8px 24px rgba(0,0,0,0.5)}
-.mp-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem}
-.mp-city{font-size:.9rem;font-weight:700;color:#06b6d4}
-.mp-close{background:none;border:none;color:#64748b;cursor:pointer;font-size:1rem;line-height:1}
-.mp-close:hover{color:#e2e8f0}
-.mp-body{display:flex;flex-direction:column;gap:.25rem;font-size:.78rem;color:#94a3b8;margin-bottom:.6rem}
-.mp-actions{display:flex;gap:.4rem}
-.mp-actions button{flex:1;padding:.3rem;background:rgba(6,182,212,0.1);border:1px solid rgba(6,182,212,0.25);border-radius:.35rem;color:#06b6d4;font-size:.72rem;cursor:pointer;transition:all .2s}
-.mp-actions button:hover{background:rgba(6,182,212,0.2)}
+.map-popup{position:absolute;top:2.5rem;left:.5rem;width:280px;max-height:calc(100% - 3rem);overflow-y:auto;background:rgba(15,23,42,0.97);border:1px solid rgba(6,182,212,0.3);border-radius:.6rem;padding:.75rem;z-index:20;box-shadow:0 8px 24px rgba(0,0,0,0.5)}
 .ticker-wrap{flex:1;overflow:hidden}
 .ticker{display:inline-flex;white-space:nowrap;animation:ticker 40s linear infinite;font-size:.9rem;color:#94a3b8;font-weight:500;letter-spacing:.02em}
 .ticker:hover{animation-play-state:paused}

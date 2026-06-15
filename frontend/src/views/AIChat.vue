@@ -3,13 +3,13 @@
     <nav class="nav">
       <router-link to="/dashboard" class="back">← 返回大屏</router-link>
       <h2>💬 江海一鉴 · 智能问答</h2>
-      <div class="status-tag" :class="ollamaOk?'online':'offline'">
-        <span class="sdot"></span> {{ ollamaOk ? 'Ollama 已连接' : 'Ollama 未连接' }}
+      <div class="status-tag" :class="assistantOk ? 'online' : 'offline'">
+        <span class="sdot"></span>
+        {{ assistantOk ? '智能助手 · 在线' : '智能助手 · 离线' }}
       </div>
     </nav>
 
     <div class="chat-layout">
-      <!-- 左侧快捷问题 -->
       <aside class="quick-panel">
         <div class="qp-title">💡 快捷提问</div>
         <div class="quick-list">
@@ -27,27 +27,29 @@
         </div>
       </aside>
 
-      <!-- 聊天主区域 -->
       <div class="chat-main">
         <div class="messages" ref="msgBox">
           <div v-for="(m,i) in messages" :key="i" class="msg-row" :class="m.role">
             <div class="msg-avatar">{{ m.role==='user'?'👤':'🤖' }}</div>
             <div class="msg-bubble">
-              <div v-if="m.thinking" class="thinking-block">
+              <div v-if="showThinking && m.thinking" class="thinking-block">
                 <div class="thinking-label">💭 思考过程</div>
-                <div class="thinking-text">{{ m.thinking }}</div>
+                <div class="thinking-text thinking-history">{{ m.thinking }}</div>
               </div>
               <div class="msg-text">{{ m.content }}</div>
               <div class="msg-time">{{ m.time }}</div>
             </div>
           </div>
-          <!-- 流式输出中：有内容才显示气泡，否则只显示思考动画 -->
+
           <div v-if="streamMsg" ref="streamRowEl" class="msg-row assistant">
             <div class="msg-avatar">🤖</div>
             <div class="msg-bubble">
-              <div v-if="streamMsg.thinking" class="thinking-block streaming">
-                <div class="thinking-label">💭 思考中</div>
-                <div ref="streamThinkingEl" class="thinking-text">{{ streamMsg.thinking }}</div>
+              <div v-if="streamMsg.notice" class="stream-notice">{{ streamMsg.notice }}</div>
+              <div v-if="showThinking && (streamMsg.thinking || loading)" class="thinking-block streaming">
+                <div class="thinking-label">{{ streamMsg.content ? '💭 思考过程' : '💭 思考中' }}</div>
+                <div ref="streamThinkingEl" class="thinking-text">
+                  {{ streamMsg.thinking || '正在分析，请稍候…' }}
+                </div>
               </div>
               <div v-if="streamMsg.content" class="msg-text">
                 {{ streamMsg.content }}<span class="stream-cursor">▍</span>
@@ -67,10 +69,10 @@
             v-model="input"
             @keyup.enter="send"
             :disabled="loading"
-            placeholder="询问关于气象、空气质量、预测分析等问题..."
+            placeholder="输入气象、空气质量相关问题，按 Enter 发送..."
             class="chat-input"
           />
-          <button @click="send" :disabled="loading || !input.trim()" class="send-btn">
+          <button @click="send" :disabled="loading || !input.trim() || !assistantOk" class="send-btn">
             {{ loading ? '...' : '发送' }}
           </button>
           <button @click="clearChat" class="clear-btn">清空</button>
@@ -81,40 +83,47 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import axios from 'axios'
 
 const messages = ref([
-  { role:'assistant', content:'你好！我是江海一鉴智能助手，由 Ollama 本地大模型驱动。\n\n我可以帮你分析气象数据、解读空气质量指标、解释预测模型结果等。请问有什么我能帮到你的？', time: now() }
+  {
+    role: 'assistant',
+    content: '你好！我是江海一鉴气象智能助手，可解答气象、空气质量、气候趋势与平台功能等相关问题。有什么我能帮你的？',
+    time: now(),
+  },
 ])
 const input = ref('')
 const loading = ref(false)
 const streamMsg = ref(null)
-const ollamaOk = ref(false)
+const assistantOk = ref(false)
+const thinkEnabled = ref(false)
 const msgBox = ref(null)
 const streamRowEl = ref(null)
 const streamThinkingEl = ref(null)
 
-const summary = ref([
-  { icon:'🌡️', label:'覆盖城市', value:'加载中...' },
-  { icon:'📊', label:'气象记录', value:'加载中...' },
-  { icon:'💨', label:'空气记录', value:'加载中...' },
-  { icon:'📅', label:'数据年限', value:'5年' }
-])
+const summary = [
+  { icon: '🗺️', label: '覆盖城市', value: '42个' },
+  { icon: '🌡️', label: '气象记录', value: '127653条' },
+  { icon: '💨', label: '空气记录', value: '159094条' },
+  { icon: '📅', label: '数据年限', value: '10年' },
+]
 
 const quickQuestions = [
   '上海的空气质量如何？',
-  '哪个城市的AQI最低？',
-  '如何解读PM2.5指标？',
-  '极端天气有哪些预警？',
+  '哪个城市的 AQI 最低？',
+  '如何解读 PM2.5 指标？',
+  '极端天气有哪些预警类型？',
   '气象数据对农业有什么影响？',
-  '航空指数怎么计算的？',
+  '航空指数是怎么计算的？',
   '灾害风险指数高意味着什么？',
-  '如何提高天气预测准确率？'
+  '气温预测模型的大致原理是什么？',
 ]
 
+const showThinking = computed(() => thinkEnabled.value)
+
 function now() {
-  return new Date().toLocaleTimeString('zh-CN', { hour:'2-digit', minute:'2-digit' })
+  return new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
 }
 
 const scrollBottom = async () => {
@@ -122,17 +131,13 @@ const scrollBottom = async () => {
   if (streamThinkingEl.value) {
     streamThinkingEl.value.scrollTop = streamThinkingEl.value.scrollHeight
   }
-  if (msgBox.value) {
-    msgBox.value.scrollTop = msgBox.value.scrollHeight
-  }
-  if (streamRowEl.value) {
-    streamRowEl.value.scrollIntoView({ block: 'end', behavior: 'auto' })
-  }
+  if (msgBox.value) msgBox.value.scrollTop = msgBox.value.scrollHeight
+  if (streamRowEl.value) streamRowEl.value.scrollIntoView({ block: 'end', behavior: 'auto' })
 }
 
 const ensureStreamMsg = () => {
   if (!streamMsg.value) {
-    streamMsg.value = { thinking: '', content: '', time: now() }
+    streamMsg.value = { thinking: '', content: '', notice: '', time: now() }
   }
 }
 
@@ -154,8 +159,13 @@ const consumeSseStream = async (response) => {
       if (!line.startsWith('data:')) continue
       try {
         const data = JSON.parse(line.slice(5).trim())
+        if (data.thinking_clear) {
+          thinking = ''
+          ensureStreamMsg()
+          streamMsg.value.thinking = ''
+        }
         if (data.thinking) {
-          thinking += data.thinking
+          thinking = data.thinking_replace ? data.thinking : thinking + data.thinking
           ensureStreamMsg()
           streamMsg.value.thinking = thinking
           await scrollBottom()
@@ -164,6 +174,11 @@ const consumeSseStream = async (response) => {
           reply += data.text
           ensureStreamMsg()
           streamMsg.value.content = reply
+          await scrollBottom()
+        }
+        if (data.notice) {
+          ensureStreamMsg()
+          streamMsg.value.notice = data.notice
           await scrollBottom()
         }
         if (data.error) {
@@ -177,12 +192,14 @@ const consumeSseStream = async (response) => {
 }
 
 const send = async () => {
-  if (!input.value.trim() || loading.value) return
+  if (!input.value.trim() || loading.value || !assistantOk.value) return
   const text = input.value.trim()
-  messages.value.push({ role:'user', content:text, time:now() })
+  messages.value.push({ role: 'user', content: text, time: now() })
   input.value = ''
   loading.value = true
-  streamMsg.value = null
+  streamMsg.value = thinkEnabled.value
+    ? { thinking: '', content: '', notice: '', time: now() }
+    : null
   scrollBottom()
 
   let finalContent = ''
@@ -195,7 +212,7 @@ const send = async () => {
       body: JSON.stringify({ message: text }),
     })
     if (!response.ok) {
-      let err = 'AI 服务请求失败'
+      let err = '请求失败，请稍后重试'
       try {
         const j = await response.json()
         err = j.message || err
@@ -203,11 +220,11 @@ const send = async () => {
       finalContent = err
     } else {
       const result = await consumeSseStream(response)
-      finalContent = result.content || '（未收到回复内容）'
-      finalThinking = result.thinking || ''
+      finalContent = result.content || '暂未获得回复，请重试。'
+      finalThinking = showThinking.value ? (result.thinking || '') : ''
     }
-  } catch (e) {
-    finalContent = '连接失败，请检查后端与 Ollama 是否正常运行。'
+  } catch (_) {
+    finalContent = '连接失败，请检查网络与后端服务。'
   }
 
   loading.value = false
@@ -223,23 +240,19 @@ const send = async () => {
 
 const sendQuick = (q) => { input.value = q; send() }
 const clearChat = () => {
-  messages.value = [{ role:'assistant', content:'对话已清空，有什么可以帮到你？', time:now() }]
+  messages.value = [{
+    role: 'assistant',
+    content: '对话已清空。欢迎继续咨询气象与空气质量相关问题。',
+    time: now(),
+  }]
 }
 
 onMounted(async () => {
   try {
-    const [statRes, ovRes] = await Promise.all([
-      axios.get('/api/ai/status'),
-      axios.get('/api/data/overview')
-    ])
-    ollamaOk.value = statRes.data.ollama_running && statRes.data.model_ready
-    if (ovRes.data.status === 'success') {
-      const d = ovRes.data.data
-      summary.value[0].value = d.city_count + '个'
-      summary.value[1].value = Number(d.weather_count).toLocaleString()
-      summary.value[2].value = Number(d.air_count).toLocaleString()
-    }
-  } catch(e) {}
+    const statRes = await axios.get('/api/ai/status')
+    assistantOk.value = !!statRes.data.available
+    thinkEnabled.value = !!statRes.data.think_enabled
+  } catch (_) {}
 })
 </script>
 
@@ -300,6 +313,8 @@ onMounted(async () => {
 .thinking-block{margin-bottom:.5rem;padding:.5rem .65rem;border-radius:.5rem;background:rgba(139,92,246,0.08);border:1px solid rgba(139,92,246,0.25)}
 .thinking-block.streaming{border-color:rgba(139,92,246,0.4)}
 .thinking-label{font-size:.7rem;font-weight:700;color:#a78bfa;margin-bottom:.35rem}
-.thinking-text{font-size:.78rem;line-height:1.55;color:#94a3b8;white-space:pre-wrap;word-break:break-word;max-height:200px;overflow-y:auto}
-.thinking-block.streaming .thinking-text{max-height:min(42vh,360px)}
+.thinking-text{font-size:.78rem;line-height:1.55;color:#94a3b8;white-space:pre-wrap;word-break:break-word;overflow-y:auto}
+.thinking-block.streaming .thinking-text{max-height:min(50vh,480px)}
+.thinking-text.thinking-history{max-height:min(45vh,420px)}
+.stream-notice{margin-bottom:.5rem;font-size:.78rem;color:#fbbf24;line-height:1.5}
 </style>

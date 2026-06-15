@@ -12,6 +12,7 @@ from bs4 import BeautifulSoup
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import AIR_QUALITY_BASE_URL, CITIES, DATA_DIR, HEADERS, OUTPUT_ENCODING, SPIDER_SETTINGS
+from utils.field_mapper import AIR_COLUMNS, parse_air_table_row
 
 _log_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'logs', 'air_quality_spider.log')
 os.makedirs(os.path.dirname(_log_path), exist_ok=True)
@@ -81,51 +82,18 @@ class AirQualitySpider:
             rows = table.find_all('tr')
             logger.info("%s: 找到 %d 行数据（包括表头）" % (city_name, len(rows)))
 
-            # 跳过表头，从第二行开始
+            # 跳过表头
             for row_idx, row in enumerate(rows[1:], start=1):
                 cols = row.find_all('td')
-
                 if len(cols) < 9:
                     logger.debug("行 %d: 列数不足 (%d < 9)，跳过" % (row_idx, len(cols)))
                     continue
-
                 try:
-                    # 表格结构（9列）：
-                    # TD 0: 日期 (2021-03-01)
-                    # TD 1: AQI指数 (31)
-                    # TD 2: 空气质量等级 (优)
-                    # TD 3: PM2.5 (21)
-                    # TD 4: PM10 (121)
-                    # TD 5: NO2 (15)
-                    # TD 6: SO2 (13)
-                    # TD 7: CO (2)
-                    # TD 8: O3 (0.41)
-
-                    date_text = cols[0].text.strip()
-                    aqi_text = cols[1].text.strip()
-                    air_quality = cols[2].text.strip()
-                    pm25 = cols[3].text.strip()
-                    pm10 = cols[4].text.strip()
-                    no2 = cols[5].text.strip()
-                    so2 = cols[6].text.strip()
-                    co = cols[7].text.strip()
-                    o3 = cols[8].text.strip()
-
-                    data = {
-                        'city': city_name,
-                        'date': date_text,
-                        'aqi': aqi_text,
-                        'air_quality': air_quality,
-                        'pm25': pm25,
-                        'pm10': pm10,
-                        'no2': no2,
-                        'so2': so2,
-                        'co': co,
-                        'o3': o3,
-                    }
-
-                    data_list.append(data)
-                    logger.debug("行 %d: 成功解析 - %s" % (row_idx, date_text))
+                    item = parse_air_table_row([c.text.strip() for c in cols], city_name)
+                    if not item or not item.get('date'):
+                        continue
+                    data_list.append(item)
+                    logger.debug("行 %d: 成功解析 - %s" % (row_idx, item['date']))
 
                 except Exception as e:
                     logger.error("行 %d 解析失败: %s" % (row_idx, e))
@@ -149,7 +117,7 @@ class AirQualitySpider:
 
         while current_date <= end_date:
             year_month = current_date.strftime('%Y%m')
-            # URL格式：https://www.tianqihoubao.com/aqi/{city_code}-{year_month}.html
+            # URL: https://www.tianqihoubao.com/aqi/{city_code}-{year_month}.html
             url = "%s%s-%s.html" % (self.base_url, city_code, year_month)
 
             logger.info("爬取: %s - %s" % (city_name, year_month))
@@ -178,7 +146,7 @@ class AirQualitySpider:
             logger.warning("没有数据保存: %s" % filename)
             return False
 
-        df = pd.DataFrame(data)
+        df = pd.DataFrame(data, columns=AIR_COLUMNS)
         filepath = os.path.join(self.output_dir, filename)
         df.to_csv(filepath, index=False, encoding=OUTPUT_ENCODING)
         logger.info("[SAVE] 数据已保存: %s (%d 条记录)" % (filepath, len(df)))

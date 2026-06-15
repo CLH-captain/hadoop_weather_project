@@ -22,7 +22,7 @@ CITY_LOCATION = {
     '合肥': '101220101', '南昌': '101240101', '福州': '101230101',
     '济南': '101120101', '青岛': '101120201', '昆明': '101290101',
     '贵阳': '101260101', '南宁': '101300101', '海口': '101310101',
-    '兰州': '101160101', '西宁': '101150101', '乌鲁木齐': '101130101'
+    '兰州': '101160101', '西宁': '101150101'
 }
 
 _HISTORY_SELECT = """
@@ -106,6 +106,28 @@ def _attach_aqi(item: dict, aqi_map: dict) -> dict:
     item['aqi'] = aqi_row.get('aqi')
     item['air_quality'] = aqi_row.get('air_quality')
     return item
+
+
+def _enrich_list_with_aqi(data: list) -> list:
+    """为实况列表附加同日 AQI（和风模式 realtime_weather 不含空气质量）。"""
+    if not data:
+        return data
+    try:
+        conn = get_db()
+        cursor = conn.cursor(dictionary=True)
+        latest_date = _get_global_latest_date(cursor)
+        if not latest_date:
+            cursor.close()
+            conn.close()
+            return data
+        aqi_map = _load_aqi_map(cursor, latest_date)
+        cursor.close()
+        conn.close()
+        for item in data:
+            _attach_aqi(item, aqi_map)
+    except Exception as e:
+        print(f'[Realtime] AQI 附加失败: {e}')
+    return data
 
 
 def _row_is_valid_snapshot(row) -> bool:
@@ -266,6 +288,23 @@ def refresh_all_cities():
         print(f'[Realtime] 刷新失败: {e}')
     return success
 
+def probe_qweather(timeout=5):
+    """探测和风天气：是否启用且可连通（用于系统状态面板）。"""
+    if not QWEATHER_ENABLED:
+        return {'enabled': False, 'ok': False}
+    try:
+        loc_id = CITY_LOCATION.get('北京') or next(iter(CITY_LOCATION.values()))
+        url = (
+            f'https://{QWEATHER_API_HOST}/v7/weather/now'
+            f'?location={loc_id}&key={QWEATHER_API_KEY}&lang=zh'
+        )
+        resp = requests.get(url, timeout=timeout)
+        data = resp.json()
+        return {'enabled': True, 'ok': data.get('code') == '200'}
+    except Exception:
+        return {'enabled': True, 'ok': False}
+
+
 # ---- API 路由 ----
 
 @bp.route('/debug', methods=['GET'])
@@ -325,6 +364,7 @@ def get_realtime_all():
             data = cursor.fetchall()
             cursor.close()
             conn.close()
+        data = _enrich_list_with_aqi(data)
         return jsonify({'status': 'success', 'data': data,
                         'count': len(data),
                         'source': 'qweather',

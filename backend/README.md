@@ -22,7 +22,9 @@ backend/
 | `JWT_SECRET` | 登录 Token 签名 |
 | `QWEATHER_ENABLED` | 是否启用和风天气（默认 `false`） |
 | `QWEATHER_API_KEY` / `QWEATHER_API_HOST` | 和风天气 |
-| `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | AI 问答（可选） |
+| `LLM_PROVIDER` | 智能问答引擎（`ollama` / `deepseek`） |
+| `OLLAMA_*` | 本地模型参数 |
+| `LLM_API_*` | 云端模型 API（OpenAI 兼容） |
 | `FLASK_DEBUG` | 开发模式 |
 
 ## 启动
@@ -62,10 +64,9 @@ python backend/scripts/generate_forecasts.py
 |------|------|
 | `/api/auth` | 注册 / 登录 |
 | `/api/data` | 图表、查询、概览 |
-| `/api/bigdata` | Hive/Spark ADS 分析结果 |
-| `/api/predict` | 7 日预测 |
-| `/api/realtime` | 实时天气快照 |
-| `/api/ai` | Ollama 问答 |
+| `/api/forecast` | 3/7 日温度预测、模型元信息 |
+| `/api/realtime` | 实时天气快照（和风 API） |
+| `/api/ai` | 智能问答（Ollama / 云端 LLM） |
 | `/api/health` | 健康检查 |
 
 ## scripts/ 说明

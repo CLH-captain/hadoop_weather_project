@@ -8,7 +8,7 @@ import threading
 import time
 
 from config import DB_CONFIG, DEBUG, QWEATHER_ENABLED
-from routes import auth, ai, data, predict, realtime, bigdata
+from routes import auth, ai, data, forecast, realtime
 
 app = Flask(__name__)
 CORS(app)
@@ -43,9 +43,8 @@ def after_request(response):
 app.register_blueprint(auth.bp)
 app.register_blueprint(ai.bp)
 app.register_blueprint(data.bp)
-app.register_blueprint(predict.bp)
+app.register_blueprint(forecast.bp)
 app.register_blueprint(realtime.bp)
-app.register_blueprint(bigdata.bp)
 
 realtime.init_realtime_table()
 
@@ -65,14 +64,29 @@ if QWEATHER_ENABLED:
     threading.Thread(target=_scheduler, daemon=True).start()
 
 
+def _forecast_service_ok():
+    """天气预报功能是否可用：在线 ML 模型是否已加载。"""
+    return forecast.service_ok()
+
+
 @app.route('/api/health', methods=['GET'])
 def health():
+    payload = {
+        'backend': True,
+        'mysql': False,
+        'qweather': realtime.probe_qweather(),
+        'weather_forecast': _forecast_service_ok(),
+    }
     try:
         conn = mysql.connector.connect(**DB_CONFIG)
         conn.close()
-        return jsonify({'status': 'ok', 'message': 'Database connected'}), 200
+        payload['mysql'] = True
+        payload['status'] = 'ok'
+        payload['message'] = 'Database connected'
     except Exception as e:
-        return jsonify({'status': 'error', 'message': str(e)}), 500
+        payload['status'] = 'degraded'
+        payload['message'] = str(e)
+    return jsonify(payload), 200
 
 
 if __name__ == '__main__':

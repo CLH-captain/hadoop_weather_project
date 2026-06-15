@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 # 与 cleaning_utils 一致的气压基准（hPa）
 CITY_PRESSURE_BASE = {
-    '拉萨': 650, '西宁': 775, '兰州': 850, '乌鲁木齐': 895, '克拉玛依': 905,
+    '拉萨': 650, '西宁': 775, '兰州': 850, '克拉玛依': 905,
     '库尔勒': 910, '酒泉': 850, '张掖': 850, '银川': 890, '赤峰': 905,
     '哈尔滨': 995, '大同': 900, '张家口': 920, '绵阳': 925, '安康': 960,
     '北京': 1015, '天津': 1016, '石家庄': 1012, '唐山': 1010, '保定': 1012,
@@ -232,6 +232,8 @@ def enrich_history_row(row: dict) -> dict:
         'city': city,
         'obs_time': str(obs_date or ''),
         'temp': temp,
+        'max_temp': row.get('max_temp'),
+        'min_temp': row.get('min_temp'),
         'feels_like': feels,
         'humidity': humidity,
         'precip': precip,

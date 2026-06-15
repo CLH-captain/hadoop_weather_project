@@ -19,22 +19,15 @@ npm run dev
 | `/dashboard` | 数据大屏 | `/api/data/*`, `/api/realtime/*` |
 | `/weather` | 天气分析 | `/api/data/weather/*` |
 | `/air-quality` | 空气质量 | `/api/data/air/*` |
-| `/bigdata` | 大数据分析 | `/api/bigdata/*` |
 | `/industry` | 行业指数 | `/api/data/industry/*` |
-| `/prediction` | 预测分析 | `/api/predict/*` |
+| `/prediction` | 预测分析 | `/api/forecast/*` |
 | `/ai-chat` | AI 问答 | `/api/ai/*` |
 | `/realtime` | 实时天气 | `/api/realtime/*` |
 | `/warnings` | 预警信息 | `/api/data/warnings` |
 | `/query` | 数据查询 | `/api/data/query/*` |
 | `/city-rank` | 城市排名 | `/api/data/custom-rank` |
-| `/map` | 中国地图 | `/api/data/city/detail` |
 
-## 明日可视化完善建议
-
-- 大屏 `/dashboard`：核对各卡片与图表数据绑定
-- `/weather`、`/air-quality`：稀疏城市提示、小时曲线
-- `/bigdata`：ADS 图表与 Hive/Spark 结果对齐
-- 统一 loading / 空数据 / 错误态
+> `/map` 已废弃，自动重定向至 `/dashboard`（地图内嵌于大屏与 `/realtime`）。
 
 ## 构建
 

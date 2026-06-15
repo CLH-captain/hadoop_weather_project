@@ -51,8 +51,37 @@ OLLAMA_BASE_URL = os.getenv('OLLAMA_BASE_URL', 'http://127.0.0.1:11434').rstrip(
 OLLAMA_CHAT_URL = os.getenv('OLLAMA_CHAT_URL', f'{OLLAMA_BASE_URL}/api/chat')
 OLLAMA_API_URL = os.getenv('OLLAMA_API_URL', f'{OLLAMA_BASE_URL}/api/generate')
 OLLAMA_MODEL = os.getenv('OLLAMA_MODEL', 'qwen3.5:4b')
+# 默认开启思考过程展示；关闭请在 .env 设 OLLAMA_THINK=false
 OLLAMA_THINK = os.getenv('OLLAMA_THINK', 'true').lower() in ('1', 'true', 'yes')
 OLLAMA_NUM_PREDICT = int(os.getenv('OLLAMA_NUM_PREDICT', '8192'))
+OLLAMA_THINK_TIMEOUT = int(os.getenv('OLLAMA_THINK_TIMEOUT', '120'))
+# 思考过程展示最大字符数，0 表示不截断
+OLLAMA_THINK_MAX_CHARS = int(os.getenv('OLLAMA_THINK_MAX_CHARS', '0'))
+
+# 智能问答
+LLM_PROVIDER = os.getenv('LLM_PROVIDER', 'ollama').strip().lower()
+LLM_SYSTEM_PROMPT = os.getenv(
+    'LLM_SYSTEM_PROMPT',
+    '''你是「江海一鉴」气象智能分析平台的智能助手，熟悉气象观测、空气质量、气候趋势、极端天气、行业应用（农业/航空/灾害）与数据分析。
+
+回答要求：
+1. 使用简体中文，专业准确、条理清晰，内容充分展开，避免过于简短。
+2. 一般问题至少包含：背景或概念说明、分点分析（3～6 点为宜）、影响因素或机理、实践建议或应用场景；必要时补充注意事项。
+3. 适当使用小标题、编号列表，便于阅读；关键术语可简要解释。
+4. 结合气象常识与行业实际举例，帮助用户理解；可关联平台能力（数据查询、分析大屏、实时监测、智能预测、行业指数等），但不要编造具体城市数值或日期。
+5. 若用户问题较窄，可在主体回答后补充 1～2 条相关延伸（如关联指标、常见误区、进一步可问的方向）。
+6. 思考完成后务必输出完整正文，不要只思考不回答。''',
+).strip()
+LLM_MAX_TOKENS = int(os.getenv('LLM_MAX_TOKENS', '4096'))
+LLM_API_BASE_URL = os.getenv('LLM_API_BASE_URL', 'https://api.deepseek.com').rstrip('/')
+LLM_API_KEY = os.getenv('LLM_API_KEY', '').strip()
+LLM_API_MODEL = os.getenv('LLM_API_MODEL', 'deepseek-chat')
+LLM_API_TIMEOUT = int(os.getenv('LLM_API_TIMEOUT', '120'))
+
+# 训练/推理历史窗口（avg_*_7d 字段实际由 7+14 日混合统计填充）
+HISTORY_SHORT = 7
+HISTORY_MID = 14
+HISTORY_LONG = 21
 
 FEATURE_COLS = [
     'month_num', 'season_num', 'weekday_num',

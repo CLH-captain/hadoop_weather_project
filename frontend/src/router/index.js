@@ -13,9 +13,8 @@ const routes = [
   { path: '/warnings', name: 'Warnings', component: () => import('../views/Warnings.vue'), meta: { requiresAuth: true } },
   { path: '/query', name: 'Query', component: () => import('../views/Query.vue'), meta: { requiresAuth: true } },
   { path: '/city-rank', name: 'CityRank', component: () => import('../views/CityRank.vue'), meta: { requiresAuth: true } },
-  { path: '/map', name: 'ChinaMap', component: () => import('../views/ChinaMap.vue'), meta: { requiresAuth: true } },
+  { path: '/map', redirect: '/dashboard' },
   { path: '/realtime', name: 'RealTime', component: () => import('../views/RealTime.vue'), meta: { requiresAuth: true } },
-  { path: '/bigdata', name: 'BigDataAnalysis', component: () => import('../views/BigDataAnalysis.vue'), meta: { requiresAuth: true } },
 ]
 
 const router = createRouter({

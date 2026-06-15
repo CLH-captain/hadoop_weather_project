@@ -1,4 +1,5 @@
 """基于 ads_weather_train_features 训练最高温/最低温双模型"""
+import json
 import os
 import sys
 from datetime import datetime
@@ -12,7 +13,9 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import train_test_split
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import FEATURE_COLS, MODEL_DIR, pymysql_config
+from config import FEATURE_COLS, HISTORY_LONG, HISTORY_MID, HISTORY_SHORT, MODEL_DIR, pymysql_config
+
+MODEL_VERSION = 'v4.1-local'
 
 
 def load_features():
@@ -63,18 +66,46 @@ def main():
     os.makedirs(MODEL_DIR, exist_ok=True)
     joblib.dump(model_max, os.path.join(MODEL_DIR, 'weather_model_max.pkl'))
     joblib.dump(model_min, os.path.join(MODEL_DIR, 'weather_model_min.pkl'))
-    joblib.dump({
+
+    mae_max = float(mean_absolute_error(y_max_test, pred_max))
+    mae_min = float(mean_absolute_error(y_min_test, pred_min))
+    rmse_max = float(np.sqrt(mean_squared_error(y_max_test, pred_max)))
+    rmse_min = float(np.sqrt(mean_squared_error(y_min_test, pred_min)))
+    r2_max = float(r2_score(y_max_test, pred_max))
+    r2_min = float(r2_score(y_min_test, pred_min))
+    trained_at = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    cities = df['city'].unique().tolist()
+
+    info = {
         'feature_cols': FEATURE_COLS,
-        'cities': df['city'].unique().tolist(),
-        'trained_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        'cities': cities,
+        'trained_at': trained_at,
         'n_samples': len(df),
-        'mae_max': float(mean_absolute_error(y_max_test, pred_max)),
-        'mae_min': float(mean_absolute_error(y_min_test, pred_min)),
-        'rmse_max': float(np.sqrt(mean_squared_error(y_max_test, pred_max))),
-        'rmse_min': float(np.sqrt(mean_squared_error(y_min_test, pred_min))),
-    }, os.path.join(MODEL_DIR, 'weather_model_info.pkl'))
+        'n_cities': len(cities),
+        'mae_max': mae_max,
+        'mae_min': mae_min,
+        'rmse_max': rmse_max,
+        'rmse_min': rmse_min,
+        'r2_max': r2_max,
+        'r2_min': r2_min,
+        'model_version': MODEL_VERSION,
+        'model_type': 'GradientBoostingRegressor',
+    }
+    joblib.dump(info, os.path.join(MODEL_DIR, 'weather_model_info.pkl'))
+
+    meta_path = os.path.join(MODEL_DIR, 'forecast_meta.json')
+    with open(meta_path, 'w', encoding='utf-8') as f:
+        json.dump({
+            **info,
+            'data_source': 'MySQL weather_data + air_quality_data',
+            'history_windows': [HISTORY_SHORT, HISTORY_MID, HISTORY_LONG],
+            'forecast_horizons': [3, 7],
+            'inference_mode': 'autoregressive_online',
+        }, f, ensure_ascii=False, indent=2)
 
     print(f'\n模型已保存到 {MODEL_DIR}')
+    print(f'  MAE max={mae_max:.2f}  min={mae_min:.2f}')
+    print(f'  城市数={len(cities)}  样本={len(df)}')
     print('=' * 50)
 
 

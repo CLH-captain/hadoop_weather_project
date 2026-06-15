@@ -215,7 +215,7 @@ def main():
         print(f'  写入 {n} 条')
 
     conn.close()
-    print('\n导入完成。启动后端并访问 /bigdata 查看可视化。')
+    print('\n导入完成。ADS 数据已写入 MySQL，可在各分析页面中使用。')
 
 
 if __name__ == '__main__':

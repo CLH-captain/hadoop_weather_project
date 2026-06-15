@@ -1049,43 +1049,131 @@ def aqi_city_rank():
     except Exception as e:
         return jsonify({'status': 'error', 'message': str(e)}), 500
 
-# 12. 行业指数趋势
+# 12. 行业指数趋势（支持月/日粒度与日期范围）
 @bp.route('/industry/trend', methods=['GET'])
 def industry_trend():
     try:
         city = request.args.get('city', '上海')
+        start = request.args.get('start', '').strip()[:10]
+        end = request.args.get('end', '').strip()[:10]
+        gran = request.args.get('gran', 'month').strip().lower()
+        if gran not in ('month', 'day'):
+            gran = 'month'
+
         conn = get_db()
         cursor = conn.cursor(dictionary=True)
-        cursor.execute("""
-            SELECT DATE_FORMAT(date, '%Y-%m') as month,
-                   ROUND(AVG(agriculture_index),1) as agriculture,
-                   ROUND(AVG(aviation_index),1) as aviation,
-                   ROUND(AVG(disaster_risk_index),1) as disaster
-            FROM industry_index WHERE city=%s
-            GROUP BY DATE_FORMAT(date,'%Y-%m') ORDER BY month
-        """, (city,))
+
+        where_parts = ['city=%s']
+        params = [city]
+        if start:
+            where_parts.append('date >= %s')
+            params.append(start)
+        if end:
+            where_parts.append('date <= %s')
+            params.append(end)
+        where_sql = ' AND '.join(where_parts)
+
+        if gran == 'day':
+            cursor.execute(
+                """
+                SELECT DATE_FORMAT(date, '%Y-%m-%d') AS date,
+                       ROUND(agriculture_index, 1) AS agriculture,
+                       ROUND(aviation_index, 1) AS aviation,
+                       ROUND(disaster_risk_index, 1) AS disaster
+                FROM industry_index
+                WHERE """
+                + where_sql
+                + """
+                ORDER BY date
+                """,
+                params,
+            )
+        else:
+            cursor.execute(
+                """
+                SELECT DATE_FORMAT(date, '%Y-%m') AS month,
+                       ROUND(AVG(agriculture_index), 1) AS agriculture,
+                       ROUND(AVG(aviation_index), 1) AS aviation,
+                       ROUND(AVG(disaster_risk_index), 1) AS disaster
+                FROM industry_index
+                WHERE """
+                + where_sql
+                + """
+                GROUP BY DATE_FORMAT(date, '%Y-%m')
+                ORDER BY month
+                """,
+                params,
+            )
+
         data = cursor.fetchall()
-        cursor.close(); conn.close()
-        return jsonify({'status': 'success', 'data': data})
+        cursor.execute(
+            f"SELECT MIN(date) AS date_from, MAX(date) AS date_to, COUNT(*) AS total "
+            f"FROM industry_index WHERE city=%s",
+            (city,),
+        )
+        meta = cursor.fetchone()
+        cursor.close()
+        conn.close()
+
+        if meta.get('date_from'):
+            meta['date_from'] = str(meta['date_from'])
+        if meta.get('date_to'):
+            meta['date_to'] = str(meta['date_to'])
+
+        return jsonify({
+            'status': 'success',
+            'granularity': gran,
+            'city': city,
+            'start': start,
+            'end': end,
+            'meta': meta,
+            'data': data,
+        })
     except Exception as e:
         return jsonify({'status': 'error', 'message': str(e)}), 500
 
-# 13. 行业指数城市对比（雷达图）
+# 13. 行业指数城市对比（雷达图，可选日期范围）
 @bp.route('/industry/radar', methods=['GET'])
 def industry_radar():
     try:
+        start = request.args.get('start', '').strip()[:10]
+        end = request.args.get('end', '').strip()[:10]
+
         conn = get_db()
         cursor = conn.cursor(dictionary=True)
-        cursor.execute("""
+
+        where_parts = ['1=1']
+        params = []
+        if start:
+            where_parts.append('date >= %s')
+            params.append(start)
+        if end:
+            where_parts.append('date <= %s')
+            params.append(end)
+        where_sql = ' AND '.join(where_parts)
+
+        sparse_set = {r['city'] for r in _fetch_sparse_cities(cursor)}
+
+        cursor.execute(
+            """
             SELECT city,
-                   ROUND(AVG(agriculture_index),1) as agriculture,
-                   ROUND(AVG(aviation_index),1) as aviation,
-                   ROUND(AVG(disaster_risk_index),1) as disaster
-            FROM industry_index GROUP BY city
-        """)
-        data = cursor.fetchall()
-        cursor.close(); conn.close()
-        return jsonify({'status': 'success', 'data': data})
+                   ROUND(AVG(agriculture_index), 1) AS agriculture,
+                   ROUND(AVG(aviation_index), 1) AS aviation,
+                   ROUND(AVG(disaster_risk_index), 1) AS disaster,
+                   COUNT(*) AS days
+            FROM industry_index
+            WHERE """
+            + where_sql
+            + """
+            GROUP BY city
+            ORDER BY city
+            """,
+            params,
+        )
+        data = [r for r in cursor.fetchall() if r['city'] not in sparse_set]
+        cursor.close()
+        conn.close()
+        return jsonify({'status': 'success', 'start': start, 'end': end, 'data': data})
     except Exception as e:
         return jsonify({'status': 'error', 'message': str(e)}), 500
 
@@ -1548,55 +1636,25 @@ def city_detail():
         cursor = conn.cursor(dictionary=True)
         # 最新天气
         cursor.execute("""
-            SELECT w.city, w.date, w.day_weather, w.max_temp, w.min_temp,
-                   ROUND(COALESCE(w.avg_temp, (w.max_temp+w.min_temp)/2),1) as avg_temp,
-                   w.humidity, w.precipitation, w.wind_direction, w.wind_level,
-                   a.aqi, a.air_quality, a.pm25, a.pm10
+            SELECT w.city, w.date, w.day_weather, w.night_weather,
+                   w.max_temp, w.min_temp,
+                   ROUND(COALESCE(w.avg_temp, (w.max_temp + w.min_temp) / 2), 1) AS avg_temp,
+                   w.humidity, w.precipitation, w.is_rainy,
+                   w.wind_direction, w.wind_speed_ms, w.wind_level, w.pressure_hpa,
+                   w.obs_hours, w.station_count,
+                   a.aqi, a.air_quality, a.pm25, a.pm10, a.no2, a.so2, a.co, a.o3,
+                   a.valid_hours
             FROM weather_data w
-            LEFT JOIN air_quality_data a ON w.city=a.city AND w.date=a.date
-            WHERE w.city=%s ORDER BY w.date DESC LIMIT 1
+            LEFT JOIN air_quality_data a ON w.city = a.city AND w.date = a.date
+            WHERE w.city = %s
+            ORDER BY w.date DESC
+            LIMIT 1
         """, (city,))
         latest = cursor.fetchone()
-        if latest: latest['date'] = str(latest['date'])
-        # 年均统计
-        cursor.execute("""
-            SELECT ROUND(AVG(max_temp),1) as avg_max, ROUND(AVG(min_temp),1) as avg_min,
-                   ROUND(AVG(humidity),1) as avg_humidity, ROUND(SUM(precipitation),1) as total_precip,
-                   COUNT(*) as total_days
-            FROM weather_data WHERE city=%s
-        """, (city,))
-        stats = cursor.fetchone()
-        cursor.execute("SELECT ROUND(AVG(aqi),1) as avg_aqi FROM air_quality_data WHERE city=%s", (city,))
-        air_stats = cursor.fetchone()
-        cursor.close(); conn.close()
-        return jsonify({'status': 'success', 'data': {'latest': latest, 'stats': stats, 'air_stats': air_stats}})
-    except Exception as e:
-        return jsonify({'status': 'error', 'message': str(e)}), 500
-
-# 19. 实时天气（最新数据）
-@bp.route('/realtime', methods=['GET'])
-def realtime():
-    try:
-        conn = get_db()
-        cursor = conn.cursor(dictionary=True)
-        cursor.execute("""
-            SELECT w.city,
-                   ROUND(COALESCE(w.avg_temp, (w.max_temp+w.min_temp)/2),1) as temp,
-                   w.max_temp, w.min_temp,
-                   w.humidity, w.precipitation,
-                   w.day_weather as weather,
-                   w.wind_direction, w.wind_level,
-                   a.aqi, a.air_quality, a.pm25, a.pm10,
-                   w.date
-            FROM weather_data w
-            LEFT JOIN air_quality_data a ON w.city=a.city AND w.date=a.date
-            WHERE w.date = (SELECT MAX(date) FROM weather_data)
-            ORDER BY w.city
-        """)
-        data = cursor.fetchall()
-        for row in data:
-            row['date'] = str(row['date'])
-        cursor.close(); conn.close()
-        return jsonify({'status': 'success', 'data': data})
+        if latest:
+            latest['date'] = str(latest['date'])
+        cursor.close()
+        conn.close()
+        return jsonify({'status': 'success', 'data': {'latest': latest}})
     except Exception as e:
         return jsonify({'status': 'error', 'message': str(e)}), 500

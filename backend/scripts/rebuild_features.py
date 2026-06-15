@@ -1,4 +1,4 @@
-"""根据 weather_data 重建 ads_weather_train_features 特征表"""
+"""根据 weather_data 重建 ads_weather_train_features 特征表（14/21 日混合窗口）"""
 import os
 import sys
 
@@ -6,7 +6,7 @@ import pandas as pd
 import pymysql
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import pymysql_config
+from config import HISTORY_LONG, HISTORY_MID, HISTORY_SHORT, pymysql_config
 
 
 def get_season(month):
@@ -19,6 +19,10 @@ def get_season(month):
     return 4
 
 
+def _blend_mean(short, mid, long):
+    return float(short * 0.5 + mid * 0.3 + long * 0.2)
+
+
 def generate_features(conn, city):
     cursor = conn.cursor()
     cursor.execute("""
@@ -28,7 +32,7 @@ def generate_features(conn, city):
         ORDER BY date
     """, (city,))
     data = cursor.fetchall()
-    if len(data) < 8:
+    if len(data) < HISTORY_LONG + 1:
         cursor.close()
         return []
 
@@ -41,9 +45,11 @@ def generate_features(conn, city):
     df = df.merge(aqi_df, on='date', how='left')
 
     features = []
-    for i in range(7, len(df)):
+    for i in range(HISTORY_LONG, len(df)):
         row = df.iloc[i]
-        history = df.iloc[i - 7:i]
+        h7 = df.iloc[i - HISTORY_SHORT:i]
+        h14 = df.iloc[i - HISTORY_MID:i]
+        h21 = df.iloc[i - HISTORY_LONG:i]
         features.append({
             'city': city,
             'feature_date': row['date'],
@@ -56,11 +62,21 @@ def generate_features(conn, city):
             'min_temp_lag1': float(df.iloc[i - 1]['min_temp']),
             'min_temp_lag2': float(df.iloc[i - 2]['min_temp']),
             'min_temp_lag3': float(df.iloc[i - 3]['min_temp']),
-            'avg_max_temp_7d': float(history['max_temp'].mean()),
-            'avg_min_temp_7d': float(history['min_temp'].mean()),
-            'avg_humidity_7d': float(history['humidity'].mean()) if history['humidity'].notna().any() else 0.0,
-            'sum_precipitation_7d': float(history['precipitation'].sum()) if history['precipitation'].notna().any() else 0.0,
-            'avg_aqi_7d': float(history['aqi'].dropna().mean()) if history['aqi'].notna().any() else 50.0,
+            'avg_max_temp_7d': _blend_mean(h7['max_temp'].mean(), h14['max_temp'].mean(), h21['max_temp'].mean()),
+            'avg_min_temp_7d': _blend_mean(h7['min_temp'].mean(), h14['min_temp'].mean(), h21['min_temp'].mean()),
+            'avg_humidity_7d': _blend_mean(
+                h7['humidity'].mean() if h7['humidity'].notna().any() else 0.0,
+                h14['humidity'].mean() if h14['humidity'].notna().any() else 0.0,
+                h21['humidity'].mean() if h21['humidity'].notna().any() else 0.0,
+            ),
+            'sum_precipitation_7d': float(
+                h7['precipitation'].sum() * 0.55 + h14['precipitation'].sum() * 0.45
+            ) if h14['precipitation'].notna().any() else 0.0,
+            'avg_aqi_7d': _blend_mean(
+                h7['aqi'].dropna().mean() if h7['aqi'].notna().any() else 50.0,
+                h14['aqi'].dropna().mean() if h14['aqi'].notna().any() else 50.0,
+                h21['aqi'].dropna().mean() if h21['aqi'].notna().any() else 50.0,
+            ),
             'target_max_temp': float(row['max_temp']),
             'target_min_temp': float(row['min_temp']),
         })
@@ -74,7 +90,7 @@ def main():
     cursor = conn.cursor()
     cursor.execute('SELECT DISTINCT city FROM weather_data ORDER BY city')
     cities = [row[0] for row in cursor.fetchall()]
-    print(f'城市数量: {len(cities)}')
+    print(f'城市数量: {len(cities)} (窗口 {HISTORY_SHORT}/{HISTORY_MID}/{HISTORY_LONG} 日)')
 
     cursor.execute('TRUNCATE TABLE ads_weather_train_features')
     conn.commit()

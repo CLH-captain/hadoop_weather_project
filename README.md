@@ -112,9 +112,9 @@ Hive VM / Spark VM → 分析 CSV → import_bigdata_exports.py → ads_* 表
 | [bigdata/README.md](bigdata/README.md) | HDFS / Hive / Spark |
 | [crawler/README.md](crawler/README.md) | 可选爬虫（补 raw 数据） |
 
-## 当前进度（可视化前基线）
+## 项目状态
 
-- MySQL：13 表，日级 ~13 万 / ~16 万行，小时级 ~142 万 / ~370 万行
-- 42 城交集数据已清洗入库；5 城气象稀疏（前端有提示）
-- 图表 cache 表已移除，API 直接聚合日级表
-- 下一步：**前端可视化完善**（大屏、图表、交互）
+- MySQL：13 表，日级 / 小时级数据已入库；42 城交集，稀疏城市前端有提示
+- 前端：大屏、实时地图、气象/空气/行业分析、预测、预警、AI 问答、查询、排名
+- 后端：Flask REST API；`/api/forecast` 在线预测；`/api/realtime` 和风天气；`/api/ai` 多 LLM 适配
+- 大数据：HDFS + Hive + Spark 流水线，结果经 `import_bigdata_exports.py` 导入 ADS 表

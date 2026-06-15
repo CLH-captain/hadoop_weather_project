@@ -5,7 +5,8 @@ import sys
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import DATA_DIR, MERGED_AIR_QUALITY_CSV, MERGED_WEATHER_CSV, OUTPUT_ENCODING, VALIDATION
+from config import CITIES, DATA_DIR, MERGED_AIR_QUALITY_CSV, MERGED_WEATHER_CSV, OUTPUT_ENCODING, VALIDATION
+from utils.field_mapper import normalize_air_df, normalize_city_name, normalize_weather_df
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -124,7 +125,9 @@ class DataValidator:
         
         if dfs:
             merged_df = pd.concat(dfs, ignore_index=True)
-            merged_df = merged_df.drop_duplicates()
+            merged_df['city'] = merged_df['city'].apply(lambda x: normalize_city_name(x, CITIES))
+            merged_df = normalize_weather_df(merged_df)
+            merged_df = merged_df.drop_duplicates(subset=['city', 'date'], keep='last')
             merged_df = merged_df.sort_values(['city', 'date'])
             
             output_path = os.path.join(self.data_dir, output_file)
@@ -155,7 +158,9 @@ class DataValidator:
         
         if dfs:
             merged_df = pd.concat(dfs, ignore_index=True)
-            merged_df = merged_df.drop_duplicates()
+            merged_df['city'] = merged_df['city'].apply(lambda x: normalize_city_name(x, CITIES))
+            merged_df = normalize_air_df(merged_df)
+            merged_df = merged_df.drop_duplicates(subset=['city', 'date'], keep='last')
             merged_df = merged_df.sort_values(['city', 'date'])
             
             output_path = os.path.join(self.data_dir, output_file)

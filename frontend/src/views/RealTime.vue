@@ -14,7 +14,7 @@
               <span class="rank-no" :class="'no'+i">{{ i+1 }}</span>
               <span class="rank-city">{{ c.city }}</span>
               <span class="rank-val" :style="{color:rank.color}">{{ rank.fmt(c) }}</span>
-              <span class="rank-wx">{{ c.weather_text }}</span>
+              <span class="rank-wx">{{ rank.wxFmt ? rank.wxFmt(c) : c.weather_text }}</span>
             </div>
           </div>
         </div>
@@ -31,29 +31,27 @@
           <div class="legend-bar"><span>{{ activeLayerInfo.min }}</span><div class="legend-gradient" :style="{background:activeLayerInfo.gradient}"></div><span>{{ activeLayerInfo.max }}</span></div>
         </div>
         <transition name="fade">
-          <div v-if="hoverCity" class="hover-card">
-            <div class="hc-city"><span>{{ hoverCity.city }}</span><button @click="hoverCity=null" class="hc-close">X</button></div>
-            <div class="hc-grid">
-              <div class="hc-item"><span class="hc-lbl">天气</span><span class="hc-val">{{ hoverCity.weather_text }}</span></div>
-              <div class="hc-item"><span class="hc-lbl">温度</span><span class="hc-val" :style="{color:tempColor(hoverCity.temp)}">{{ hoverCity.temp }}°C</span></div>
-              <div class="hc-item"><span class="hc-lbl">体感</span><span class="hc-val">{{ hoverCity.feels_like }}°C</span></div>
-              <div class="hc-item"><span class="hc-lbl">湿度</span><span class="hc-val" style="color:#06b6d4">{{ hoverCity.humidity }}%</span></div>
-              <div class="hc-item"><span class="hc-lbl">向</span><span class="hc-val">{{ hoverCity.wind_dir }}</span></div>
-              <div class="hc-item"><span class="hc-lbl">速</span><span class="hc-val" style="color:#10b981">{{ hoverCity.wind_speed }}km/h</span></div>
-              <div class="hc-item"><span class="hc-lbl">气压</span><span class="hc-val">{{ hoverCity.pressure }}hPa</span></div>
-              <div class="hc-item"><span class="hc-lbl">能见度</span><span class="hc-val">{{ hoverCity.vis }}km</span></div>
-            </div>
-            <div class="hc-actions"><button @click="goQuery('weather')">历史天气</button><button @click="goQuery('air')">历史空气</button></div>
+          <div v-if="cityDetailLoading || cityDetail" class="hover-card">
+            <CityDetailCard
+              :city="cityDetail?.city || ''"
+              :date-label="cityDetail?.latest?.date || snapshotDate || ''"
+              :latest="cityDetail?.latest"
+              :live="cityDetail?.live"
+              :loading="cityDetailLoading"
+              @close="closeCityDetail"
+              @query="goQuery"
+              @analyze="goWeather"
+            />
           </div>
         </transition>
       </div>
       <aside class="rt-right">
         <div class="rt-right-hd">城市实况 <span class="rt-count">{{ allCities.length }}个城市</span></div>
         <div class="city-cards">
-          <div v-for="c in allCities" :key="c.city" class="city-card" :class="{selected:hoverCity?.city===c.city}" @click="selectCity(c)">
+          <div v-for="c in allCities" :key="c.city" class="city-card" :class="{selected:cityDetail?.city===c.city}" @click="selectCity(c)">
             <div class="cc-top"><span class="cc-city">{{ c.city }}</span><span class="cc-temp" :style="{color:tempColor(c.temp)}">{{ c.temp }}°C</span></div>
             <div class="cc-mid">{{ c.weather_text }}</div>
-            <div class="cc-bot"><span>湿{{ c.humidity }}%</span><span>速{{ c.wind_scale }}级</span><span>视{{ c.vis }}km</span></div>
+            <div class="cc-bot"><span>湿度{{ c.humidity }}%</span><span>风速{{ c.wind_scale }}</span><span>能见度{{ c.vis }}km</span></div>
           </div>
         </div>
       </aside>
@@ -62,16 +60,21 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import axios from 'axios'
 import * as echarts from 'echarts'
 import { CITY_COORDS } from '../constants/cityCoords'
+import { registerChinaMap } from '../utils/chinaGeo'
+import CityDetailCard from '../components/CityDetailCard.vue'
+import { dayMaxTemp, dayMinTemp } from '../composables/useCityDetailCard'
 
 const router = useRouter()
 const mapEl = ref(null)
 const allCities = ref([])
-const hoverCity = ref(null)
+const cityDetail = ref(null)
+const cityDetailLoading = ref(false)
+const snapshotDate = ref('')
 const activeLayer = ref('temp')
 const currentTime = ref('')
 const lastUpdate = ref('')
@@ -85,10 +88,17 @@ const layers = [
 ]
 const activeLayerInfo = computed(() => layers.find(l => l.key===activeLayer.value))
 const rankings = computed(() => [
-  {title:'\u6700\u9ad8\u6e29 TOP5',color:'#ef4444',data:[...allCities.value].sort((a,b)=>b.temp-a.temp).slice(0,5),fmt:c=>c.temp+'\u00b0C'},
-  {title:'\u6700\u4f4e\u6e29 TOP5',color:'#3b82f6',data:[...allCities.value].sort((a,b)=>a.temp-b.temp).slice(0,5),fmt:c=>c.temp+'\u00b0C'},
-  {title:'\u6700\u9ad8\u6e7f\u5ea6 TOP5',color:'#06b6d4',data:[...allCities.value].sort((a,b)=>b.humidity-a.humidity).slice(0,5),fmt:c=>c.humidity+'%'},
-  {title:'\u6700\u5927\u98ce\u901f TOP5',color:'#10b981',data:[...allCities.value].sort((a,b)=>b.wind_speed-a.wind_speed).slice(0,5),fmt:c=>c.wind_speed+'km/h'},
+  { title: '最高温 TOP5', color: '#ef4444', data: [...allCities.value].sort((a, b) => dayMaxTemp(b) - dayMaxTemp(a)).slice(0, 5), fmt: c => dayMaxTemp(c) + '°C' },
+  { title: '最低温 TOP5', color: '#3b82f6', data: [...allCities.value].sort((a, b) => dayMinTemp(a) - dayMinTemp(b)).slice(0, 5), fmt: c => dayMinTemp(c) + '°C' },
+  { title: '最高湿度 TOP5', color: '#06b6d4', data: [...allCities.value].sort((a, b) => b.humidity - a.humidity).slice(0, 5), fmt: c => c.humidity + '%' },
+  { title: '最大风速 TOP5', color: '#10b981', data: [...allCities.value].sort((a, b) => b.wind_speed - a.wind_speed).slice(0, 5), fmt: c => c.wind_speed + 'km/h' },
+  {
+    title: '最优 AQI TOP5',
+    color: '#22c55e',
+    data: [...allCities.value].filter(c => c.aqi != null && c.aqi !== '').sort((a, b) => a.aqi - b.aqi).slice(0, 5),
+    fmt: c => c.aqi,
+    wxFmt: c => c.air_quality || '-',
+  },
 ])
 const tempColor = t => t>=35?'#ef4444':t>=28?'#f97316':t>=20?'#f59e0b':t>=10?'#10b981':t>=0?'#06b6d4':'#3b82f6'
 const layerValue = c => activeLayer.value==='temp'?c.temp:activeLayer.value==='humidity'?c.humidity:activeLayer.value==='wind'?c.wind_speed:(c.pressure||1000)-980
@@ -105,23 +115,56 @@ const updateMap = () => {
     const coord=CITY_COORDS[c.city];if(!coord)return null
     return{name:c.city,value:[...coord,layerValue(c)],itemStyle:{color:layerColor(c)},cityData:c}
   }).filter(Boolean)
-  mapInstance.setOption({series:[{type:'effectScatter',coordinateSystem:'geo',data,
+  const seriesOpt = {
+    type:'effectScatter', coordinateSystem:'geo', data,
     symbolSize:v=>Math.max(16,Math.min(36,Math.abs(v[2])*0.6+16)),
     rippleEffect:{brushType:'fill',scale:3.5,period:3},
     label:{show:true,formatter:p=>{const c=p.data.cityData;return lbl==='temp'?c.city+'\n'+c.temp+'\u00b0':lbl==='humidity'?c.city+'\n'+c.humidity+'%':lbl==='wind'?c.city+'\n'+c.wind_speed:c.city+'\n'+c.pressure},
       color:'#e2e8f0',fontSize:9,fontWeight:700,textShadowColor:'rgba(0,0,0,0.9)',textShadowBlur:6},
-    emphasis:{scale:true}
-  }]},true)
+    emphasis:{scale:true},
+  }
+  if (!mapInstance._geoReady) {
+    mapInstance.setOption({
+      backgroundColor:'transparent',
+      geo:{map:'china',roam:true,zoom:1.2,center:[104,35],scaleLimit:{min:0.6,max:5},label:{show:false},
+        itemStyle:{areaColor:'rgba(6,182,212,0.04)',borderColor:'rgba(6,182,212,0.2)',borderWidth:0.6},
+        emphasis:{itemStyle:{areaColor:'rgba(6,182,212,0.1)'},label:{show:false}}},
+      series:[seriesOpt],
+    })
+    mapInstance._geoReady = true
+  } else {
+    mapInstance.setOption({ series:[seriesOpt] })
+  }
 }
 const switchLayer = key => { activeLayer.value=key; updateMap() }
-const selectCity = c => { hoverCity.value=hoverCity.value?.city===c.city?null:c }
-const goQuery = type => { if(hoverCity.value) router.push({path:'/query',query:{city:hoverCity.value.city,type}}) }
+const closeCityDetail = () => { cityDetail.value=null; cityDetailLoading.value=false }
+const selectCity = async (c) => {
+  if (cityDetail.value?.city === c.city && !cityDetailLoading.value) {
+    closeCityDetail()
+    return
+  }
+  cityDetail.value = { city: c.city, latest: null, live: c }
+  cityDetailLoading.value = true
+  try {
+    const res = await axios.get(`/api/data/city/detail?city=${encodeURIComponent(c.city)}`)
+    if (res.data.status === 'success') {
+      cityDetail.value = { city: c.city, ...res.data.data, live: c }
+    }
+  } catch (e) {
+    console.error(e)
+  } finally {
+    cityDetailLoading.value = false
+  }
+}
+const goQuery = type => { if(cityDetail.value?.city) router.push({path:'/query',query:{city:cityDetail.value.city,type}}) }
+const goWeather = () => { if(cityDetail.value?.city) router.push({path:'/weather',query:{city:cityDetail.value.city}}) }
 const loadData = async () => {
   try {
     const res = await axios.get('/api/realtime/now')
     if(res.data.status==='success'){
       allCities.value=res.data.data
-      lastUpdate.value=res.data.snapshot_date ? `${res.data.snapshot_date} 快照` : res.data.server_time
+      snapshotDate.value=res.data.snapshot_date || ''
+      lastUpdate.value=res.data.snapshot_date ? `${res.data.snapshot_date} ` : res.data.server_time
       updateMap()
     }
   } catch(e) {
@@ -132,27 +175,25 @@ const loadData = async () => {
   }
 }
 const initMap = async () => {
-  try{const g=await fetch('/china.json');echarts.registerMap('china',await g.json())}
-  catch(e){console.error('地图加载失败:',e);echarts.registerMap('china',{type:'FeatureCollection',features:[]})}
+  await registerChinaMap()
   if(!mapEl.value) return
-  mapInstance=echarts.init(mapEl.value)
-  mapInstance.setOption({
-    backgroundColor:'transparent',
-    geo:{map:'china',roam:true,zoom:1.2,center:[104,35],label:{show:false},
-      itemStyle:{areaColor:'rgba(6,182,212,0.04)',borderColor:'rgba(6,182,212,0.2)',borderWidth:0.6},
-      emphasis:{itemStyle:{areaColor:'rgba(6,182,212,0.1)'},label:{show:false}}},
-    series:[{type:'effectScatter',coordinateSystem:'geo',data:[]}]
-  })
-  mapInstance.on('click',p=>{if(p.seriesType==='effectScatter')selectCity(p.data.cityData)})
-  new ResizeObserver(()=>mapInstance?.resize()).observe(mapEl.value)
-  setTimeout(()=>mapInstance?.resize(),300)
-  setTimeout(()=>mapInstance?.resize(),800)
+  if (mapInstance) {
+    mapInstance.dispose()
+    mapInstance = null
+  }
+  mapInstance = echarts.init(mapEl.value)
+  mapInstance._geoReady = false
+  mapInstance.on('click', p => { if(p.seriesType==='effectScatter') selectCity(p.data.cityData) })
+  new ResizeObserver(() => { if (mapInstance && !mapInstance.isDisposed()) mapInstance.resize() }).observe(mapEl.value)
   await loadData()
+  setTimeout(() => mapInstance?.resize(), 100)
+  setTimeout(() => mapInstance?.resize(), 500)
 }
-onMounted(() => {
+onMounted(async () => {
   currentTime.value=new Date().toLocaleTimeString('zh-CN')
   clockTimer=setInterval(()=>{currentTime.value=new Date().toLocaleTimeString('zh-CN')},1000)
-  initMap()
+  await nextTick()
+  setTimeout(initMap, 200)
   refreshTimer=setInterval(loadData,60000)
 })
 onUnmounted(()=>{clearInterval(clockTimer);clearInterval(refreshTimer);mapInstance?.dispose()})
@@ -189,19 +230,12 @@ onUnmounted(()=>{clearInterval(clockTimer);clearInterval(refreshTimer);mapInstan
 .layer-tabs{display:flex;gap:.4rem;padding:.6rem .6rem 0;flex-shrink:0}
 .layer-tabs button{padding:.3rem .65rem;background:rgba(15,23,42,0.8);border:1px solid rgba(255,255,255,0.08);border-radius:.4rem;color:#64748b;font-size:.75rem;cursor:pointer;transition:all .25s}
 .layer-tabs button:hover{color:#94a3b8}.layer-tabs button.active{font-weight:700}
-.rt-map{flex:1;min-height:0;height:100%}
+.rt-map{flex:1;min-height:280px;width:100%;height:100%}
 .legend{position:absolute;bottom:.75rem;left:50%;transform:translateX(-50%);background:rgba(2,9,23,0.85);border:1px solid rgba(6,182,212,0.2);border-radius:.5rem;padding:.4rem .75rem;display:flex;align-items:center;gap:.6rem;z-index:5}
 .legend-title{font-size:.7rem;color:#94a3b8;white-space:nowrap}
 .legend-bar{display:flex;align-items:center;gap:.4rem;font-size:.65rem;color:#64748b}
 .legend-gradient{width:100px;height:.4rem;border-radius:.2rem}
-.hover-card{position:absolute;top:3.5rem;right:.75rem;width:220px;background:rgba(2,9,23,0.95);border:1px solid rgba(6,182,212,0.3);border-radius:.65rem;padding:.75rem;z-index:10;box-shadow:0 8px 32px rgba(0,0,0,0.5)}
-.hc-city{font-size:.9rem;font-weight:700;color:#06b6d4;margin-bottom:.5rem;display:flex;justify-content:space-between;align-items:center}
-.hc-close{background:none;border:none;color:#475569;cursor:pointer;font-size:.9rem}
-.hc-grid{display:grid;grid-template-columns:1fr 1fr;gap:.3rem;margin-bottom:.5rem}
-.hc-item{display:flex;flex-direction:column;gap:.1rem;padding:.3rem;background:rgba(255,255,255,0.03);border-radius:.3rem}
-.hc-lbl{font-size:.6rem;color:#475569}.hc-val{font-size:.78rem;font-weight:600;color:#e2e8f0}
-.hc-actions{display:flex;gap:.4rem}
-.hc-actions button{flex:1;padding:.3rem;background:rgba(6,182,212,0.1);border:1px solid rgba(6,182,212,0.2);border-radius:.35rem;color:#06b6d4;font-size:.7rem;cursor:pointer}
+.hover-card{position:absolute;top:3.5rem;right:.75rem;width:280px;max-height:calc(100% - 4.5rem);overflow-y:auto;background:rgba(2,9,23,0.95);border:1px solid rgba(6,182,212,0.3);border-radius:.65rem;padding:.75rem;z-index:10;box-shadow:0 8px 32px rgba(0,0,0,0.5)}
 .fade-enter-active,.fade-leave-active{transition:opacity .2s}.fade-enter-from,.fade-leave-to{opacity:0}
 .city-cards{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:.35rem}
 .city-card{padding:.5rem .6rem;background:rgba(15,23,42,0.75);border:1px solid rgba(255,255,255,0.06);border-radius:.5rem;cursor:pointer;transition:all .2s;flex-shrink:0}

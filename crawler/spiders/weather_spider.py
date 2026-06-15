@@ -13,6 +13,7 @@ from bs4 import BeautifulSoup
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import CITIES, DATA_DIR, HEADERS, OUTPUT_ENCODING, SPIDER_SETTINGS, WEATHER_BASE_URL
+from utils.field_mapper import WEATHER_COLUMNS, parse_weather_table_row
 
 _log_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'logs', 'weather_spider.log')
 os.makedirs(os.path.dirname(_log_path), exist_ok=True)
@@ -92,72 +93,13 @@ class WeatherSpider:
                     continue
                 
                 try:
-                    # 表格结构（4列）：
-                    # TD 0: 日期 (2021年03月01日)
-                    # TD 1: 白天/夜间天气 (多云 / 多云)
-                    # TD 2: 最高/最低温度 (5C / -5C)
-                    # TD 3: 风向和风力 (南风, 1-2级 / 南风, 1-2级)
-                    
-                    date_text = cols[0].text.strip()
-                    
-                    # 白天/夜间天气格式：多云 / 多云
-                    weather_text = cols[1].text.strip()
-                    day_weather = ''
-                    night_weather = ''
-                    
-                    if '/' in weather_text:
-                        weathers = weather_text.split('/')
-                        day_weather = weathers[0].strip()
-                        night_weather = weathers[1].strip() if len(weathers) > 1 else ''
-                    else:
-                        day_weather = weather_text
-                    
-                    # 温度格式：5C / -5C 或 5°C / -5°C
-                    temp_text = cols[2].text.strip()
-                    max_temp = ''
-                    min_temp = ''
-                    
-                    if '/' in temp_text:
-                        temps = temp_text.split('/')
-                        max_temp = temps[0].strip().replace('°C', '').replace('℃', '').replace('C', '')
-                        min_temp = temps[1].strip().replace('°C', '').replace('℃', '').replace('C', '')
-                    
-                    # 风向和风力格式：南风, 1-2级 / 南风, 1-2级
-                    wind_text = cols[3].text.strip()
-                    wind_direction = ''
-                    wind_level = ''
-                    
-                    if wind_text:
-                        # 分离白天和夜间的风力信息（取白天的）
-                        if '/' in wind_text:
-                            wind_parts = wind_text.split('/')
-                            wind_text = wind_parts[0].strip()
-                        
-                        # 格式：南风, 1-2级
-                        if ',' in wind_text:
-                            parts = wind_text.split(',')
-                            wind_direction = parts[0].strip()
-                            wind_level_text = parts[1].strip() if len(parts) > 1 else ''
-                            # 提取风力等级数字
-                            match = re.search(r'(\d+-\d+|\d+)', wind_level_text)
-                            if match:
-                                wind_level = match.group(1)
-                        else:
-                            wind_direction = wind_text
-                    
-                    data = {
-                        'city': city_name,
-                        'date': date_text,
-                        'day_weather': day_weather,
-                        'night_weather': night_weather,
-                        'max_temp': max_temp,
-                        'min_temp': min_temp,
-                        'wind_direction': wind_direction,
-                        'wind_level': wind_level,
-                    }
-                    
-                    data_list.append(data)
-                    logger.debug("行 %d: 成功解析 - %s" % (row_idx, date_text))
+                    cols = [c.text.strip() for c in row.find_all('td')]
+                    item = parse_weather_table_row(cols, city_name)
+                    if not item or not item.get('date'):
+                        logger.debug("行 %d: 解析失败" % row_idx)
+                        continue
+                    data_list.append(item)
+                    logger.debug("行 %d: 成功解析 - %s" % (row_idx, item['date']))
                     
                 except Exception as e:
                     logger.error("行 %d 解析失败: %s" % (row_idx, e))
@@ -209,7 +151,7 @@ class WeatherSpider:
             logger.warning("没有数据保存: %s" % filename)
             return False
         
-        df = pd.DataFrame(data)
+        df = pd.DataFrame(data, columns=WEATHER_COLUMNS)
         filepath = os.path.join(self.output_dir, filename)
         df.to_csv(filepath, index=False, encoding=OUTPUT_ENCODING)
         logger.info("[SAVE] 数据已保存: %s (%d 条记录)" % (filepath, len(df)))
