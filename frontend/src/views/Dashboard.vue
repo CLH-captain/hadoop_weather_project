@@ -477,7 +477,7 @@ const fetchData = async () => {
       overview.value[3].label = '数据跨度'
       sysStats.value[0].value = d.city_count + '城'
       sysStats.value[1].value = d.data_volume_label || '3165万+'
-      sysStats.value[2].value = formatWan(d.bigdata_train_features || d.mysql_total || 0)
+      sysStats.value[2].value = formatWan(d.mysql_total || 0)
       if (d.date_to) rankMonth.value = String(d.date_to).slice(0, 7)
       if (d.date_from) dateBounds.value.min = String(d.date_from).slice(0, 10)
       if (d.date_to) dateBounds.value.max = String(d.date_to).slice(0, 10)

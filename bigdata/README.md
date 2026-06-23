@@ -27,7 +27,7 @@ bigdata/
 ├── setup_spark_vm.sh       # Spark VM 环境初始化
 ├── config.hive_vm.env.example
 ├── config.spark_vm.env.example
-└── docs/操作说明书.md
+└── docs/                # platform_env.txt；操作说明见 docs/操作说明书.md
 ```
 
 ## 本地准备
@@ -45,7 +45,7 @@ powershell -File bigdata/scripts/pack_vm_scripts.ps1
 | Hive VM | `bash bigdata/run_hive_vm.sh` |
 | Spark VM | `bash bigdata/run_spark_vm.sh` |
 
-详细步骤见 [docs/操作说明书.md](docs/操作说明书.md)。
+详细步骤见 [docs/操作说明书.md](../docs/操作说明书.md) 第 7～9 节。
 
 ## 数据规模
 

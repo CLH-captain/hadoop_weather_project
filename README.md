@@ -87,7 +87,7 @@ cd frontend && npm install && npm run dev
 
 ### 5. 大数据 VM 流水线（答辩/报告用）
 
-详见 [bigdata/docs/操作说明书.md](bigdata/docs/操作说明书.md) 与 [bigdata/README.md](bigdata/README.md)。
+详见 [docs/操作说明书.md](docs/操作说明书.md) 与 [bigdata/README.md](bigdata/README.md)。
 
 ## 数据流
 

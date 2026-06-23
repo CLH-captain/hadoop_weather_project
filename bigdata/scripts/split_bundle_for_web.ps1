@@ -37,4 +37,4 @@ if ($7z) {
 
 Write-Host ""
 Write-Host "完成。请将 $OutDir 下的所有分卷文件通过普开网页「文件上传」传到 master 的 ~/ 目录。"
-Write-Host "VM 上解压见 bigdata/docs/操作说明书.md 网页端章节。"
+Write-Host "VM 上解压见 docs/操作说明书.md 第 6 节。"
